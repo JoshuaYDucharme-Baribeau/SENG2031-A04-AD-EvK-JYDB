@@ -10,9 +10,9 @@ TARGETPROGRAM = ../chat-server/bin/chat-server
 
 
 #remember to add adtl src, header and obj files here as needed
-SOURCES = $(SRC)/chatServer.c
-HEADERS = $(INC)/chatServer.h ../Common/inc/common.h
-OBJECTS = $(OBJ)/chatServer.o
+SOURCES = $(SRC)/chatServer.c ../Common/src/userInterface.c
+HEADERS = $(INC)/chatServer.h ../Common/inc/common.h ../Common/inc/userInterface.h
+OBJECTS = $(OBJ)/chatServer.o $(OBJ)/userInterface.o
 
 
 $(TARGETPROGRAM): $(OBJECTS)
@@ -21,9 +21,13 @@ $(TARGETPROGRAM): $(OBJECTS)
 
 
 #compilation of the object files. add additional object files here as needed
-$(OBJ)/chatServer.o: $(SOURCES) $(HEADERS)
+$(OBJ)/chatServer.o: $(SRC)/chatServer.c $(INC)/chatServer.h
 	@mkdir -p $(OBJ)
-	$(CCompiler) $(CFLAGS) -c $(SOURCES) -o $(OBJECTS)
+	$(CCompiler) $(CFLAGS) -c $(SRC)/chatServer.c -o $(OBJ)/chatServer.o
+
+$(OBJ)/userInterface.o: ../Common/src/userInterface.c ../Common/inc/userInterface.h ../Common/inc/common.h
+	@mkdir -p $(OBJ)
+	$(CCompiler) $(CFLAGS) -c ../Common/src/userInterface.c -o $(OBJ)/userInterface.o
 
 clean:
 	rm -rf obj bin
