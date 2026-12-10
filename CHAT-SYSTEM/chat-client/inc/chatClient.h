@@ -1,0 +1,25 @@
+/*
+* File         : chatClient.h
+* Project      : Can-We-Talk?
+* Programmers  :
+*   Alyx Deland, Josh Ducharme-Baribeau, Erik Vankooy
+* First Version: 03/12/2026
+* Description  :
+*   Contains prototypes and structs for chat client.
+*/
+#ifndef CHAT_CLIENT_H
+#define CHAT_CLIENT_H
+
+#include "../../Common/inc/common.h"
+#include "../../Common/inc/userInterface.h"
+
+typedef struct {
+    char userID[MAX_USER_ID + 1];
+    char serverHost[256];
+    int serverPort;
+    int socketID;
+    bool isConnected;
+    pthread_t recvThreadID;
+} ClientState;
+
+#endif
