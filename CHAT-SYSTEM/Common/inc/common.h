@@ -18,15 +18,14 @@
 // #include <time.h>
 // #include <pthread.h>
 
-// #define DEFAULT_PORT 0
+#define DEFAULT_PORT 1234
+//This just needs to be above 1023 otherwise we need to deal with govenrment stuff
 #define MAX_CLIENTS 10
 #define MAX_USER_NAME 5
 #define MAX_MSG_INPUT 80
-// #define CHUNK_SIZE 0
-// #define IP_ADDR 0
-// #define TIMESTAMP 0
-// #define FORMATTED_LINE 0
-//Placeholder values
+#define CHUNK_SIZE 40
+#define IP_ADDR_LEN 16
+#define TIMESTAMP_LEN 9
 
 
 // Structs
