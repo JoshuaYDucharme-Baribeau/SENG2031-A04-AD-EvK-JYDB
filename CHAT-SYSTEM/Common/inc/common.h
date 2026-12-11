@@ -18,17 +18,15 @@
 // #include <time.h>
 // #include <pthread.h>
 
-// #define DEFAULT_PORT 0
+#define DEFAULT_PORT 1234
+//This just needs to be above 1023 otherwise we need to deal with govenrment stuff
 #define MAX_CLIENTS 10
 #define MAX_USER_NAME 6
 #define MAX_MSG_INPUT 81
 #define IP_ADDRESS_LENGTH 17
 #define MSG_DIRECTION_LENGTH 3
-// #define CHUNK_SIZE 0
-// #define IP_ADDR 0
-// #define TIMESTAMP 0
-// #define FORMATTED_LINE 0
-//Placeholder values
+#define CHUNK_SIZE 40
+#define TIMESTAMP_LENGTH 9
 
 
 // Structs
@@ -59,6 +57,6 @@ int determineSplitMessage(char* rawMessage);
 
 //prototypes for user interface
 
-void displayMessage(PrettyMessage* prettyMessage, int receiverIP);
+void displayMessage(PrettyMessage* prettyMessage);
 
 #endif
