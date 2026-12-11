@@ -11,12 +11,12 @@
 #define CHAT_CLIENT_H
 
 #include <pthread.h>
+#include <stdbool.h>
 
-#include "common.h"
-#include "userInterface.h"
+#include "../../Common/inc/common.h"
 
 typedef struct ClientState {
-    char userID[MAX_USER_NAME + 1];
+    char userID[MAX_USER_NAME];
     char serverHost[256];
     int serverPort;
     int socketID;

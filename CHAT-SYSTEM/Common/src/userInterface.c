@@ -1,7 +1,5 @@
 //note that this user interface code also serves as viewmodel code, and is therefore more robust 
 
-#include <time.h>
-
 #include "../../Common/inc/common.h"
 
 //functions

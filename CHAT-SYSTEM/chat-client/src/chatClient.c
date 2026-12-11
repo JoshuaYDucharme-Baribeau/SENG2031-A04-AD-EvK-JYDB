@@ -1,11 +1,11 @@
 #include <stdio.h>
 #include <string.h>
-#include "chatClient.h"
+#include "../inc/chatClient.h"
 
 void print_usage(const char* prog_name)
 {
     printf("Usage: %s -user<name> -server<host_or_ip>\n", prog_name);
-    printf("  -user<name>    Username (1 to %d characters)\n", MAX_USER_NAME);
+    printf("  -user<name>    Username (1 to %d characters)\n", MAX_USER_NAME-1);
     printf("  -server<host>  Server hostname or IP address\n");
 }
 
