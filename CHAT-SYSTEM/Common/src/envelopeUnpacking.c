@@ -5,6 +5,172 @@
 
 #include "../../Common/inc/common.h"
 
+//the next messageID for an envelope, starts at 1 because id 0 and lower should be invalid
+static int nextMessageId = 1;
+
+
+/*
+ * FUNCTION:    splitMessageIntoEnvelopes
+ * DESCRIPTION: Splits a message into multipleenvelopes for sending.
+ * PARAMETERS:  Envelope envelopes[MAX_ENVELOPE_CHUNKS] - array of envelope structs to that will be filled and sent
+ *              char* senderIP - the IP address of the sender
+ *              char* senderName - the name of the sender
+ *              char* receiverIP - the IP address of the receiver
+ *              char* rawMessage - the raw message to split
+ * RETURNS:     int - the number of envelopes created
+ */
+int splitMessageIntoEnvelopes(Envelope envelopes[MAX_ENVELOPE_CHUNKS],
+                              char* senderIP,
+                              char* senderName,
+                              char* receiverIP,
+                              char* rawMessage)
+{
+    int messageLength;
+    int chunkCount;
+    int i;
+    int chunkLength;
+    int messageId;
+
+    //check for missing information
+    if (envelopes == NULL || senderIP == NULL || senderName == NULL ||
+        receiverIP == NULL || rawMessage == NULL)
+    {
+        return 0; //error, missing info
+    }
+
+    messageLength = (int)strlen(rawMessage);
+    if (messageLength > MAX_FULL_MESSAGE_LENGTH)
+    {
+        return 0; //error, message too long
+    }
+
+    //set the size of the array of envelopes to 0 and calculate the number of chunks needed
+    memset(envelopes, 0, sizeof(Envelope) * MAX_ENVELOPE_CHUNKS);
+    chunkCount = (messageLength + CHUNK_SIZE - 1) / CHUNK_SIZE;
+    //if the empty message, se it to one to send an empty message (should be validated before this)
+    if (chunkCount == 0)
+    {
+        chunkCount = 1;
+    }
+
+    //increase the global variable of the next message 
+    messageId = nextMessageId++;
+
+    //loop through the amount of chunks and fill the envelopes with info
+    for (i = 0; i < chunkCount; i++)
+    {
+        // chunklength is the message length less the amount of chunks already sent
+        chunkLength = messageLength - (i * CHUNK_SIZE);
+        // but is 40 if there is another chunk to send after
+        if (chunkLength > CHUNK_SIZE)
+        {
+            chunkLength = CHUNK_SIZE;
+        }
+
+        //copy the information of the chunk into an envelope of index i
+        strncpy(envelopes[i].senderIP, senderIP, IP_ADDRESS_LENGTH - 1);
+        strncpy(envelopes[i].senderName, senderName, MAX_USER_NAME - 1);
+        strncpy(envelopes[i].receiverIP, receiverIP, IP_ADDRESS_LENGTH - 1);
+        strncpy(envelopes[i].rawMessage, rawMessage + (i * CHUNK_SIZE), (size_t)chunkLength);
+        envelopes[i].rawMessage[chunkLength] = '\0';
+        envelopes[i].messageId = messageId;
+        envelopes[i].chunkIndex = (int)i;
+        envelopes[i].chunkCount = (int)chunkCount;
+    }
+
+    return chunkCount;
+}
+
+//function reassembles chunks of envelopes into a single message for display
+/*
+ * FUNCTION:    reassembleEnvelopeChunks
+ * DESCRIPTION: Reassembles chunks of envelopes into a single message for display.
+ * PARAMETERS:  Envelope envelopes[] - array of envelope structs to that is being received
+ *              int envelopeCount - the number of envelopes in the array
+ *              char* rawMessage - the raw message to fill with the reassembled message
+ *              int rawMessageSize - the size of the rawMessage buffer
+ * RETURNS:     int - the length of the reassembled message, or 0 if error
+ */
+int reassembleEnvelopeChunks(Envelope envelopes[],
+                             int envelopeCount,
+                             char* rawMessage,
+                             int rawMessageSize)
+{
+    int i;
+    int outputLength = 0;
+    //initialize the rawMessage to empty string
+    rawMessage[0] = '\0';
+
+    //if missing info or invalid info, return 0
+    if (envelopes == NULL || rawMessage == NULL || rawMessageSize < 2 ||
+        envelopeCount == 0 || envelopeCount > MAX_ENVELOPE_CHUNKS)
+    {
+        return 0;
+    }
+
+    //if the message id is invalid, return 0
+    if (envelopes[0].messageId <= 0)
+    {
+        return 0;
+    }
+
+    //for each envelope
+    for (i = 0; i < envelopeCount; i++)
+    {
+        int chunkLength;
+        Envelope* envelope = NULL;
+        int j;
+
+        //check each envelope to find the one with the correct chunk index and message id
+        for (j = 0; j < envelopeCount; j++)
+        {
+            //if the chunk index and the id match
+            if (envelopes[j].chunkIndex == i &&
+                envelopes[j].messageId == envelopes[0].messageId)
+            {
+                //add this envelope to the reassembled message
+                envelope = &envelopes[j];
+                break;
+            }
+        }
+        
+        //if hte enveope is empty or the number of chunks doesn't match the number of emvelopes
+        if (envelope == NULL || envelope->chunkCount != envelopeCount)
+        {
+            //empty the mesage and return 0 
+            rawMessage[0] = '\0';
+            return 0;
+        }
+
+        chunkLength = (int)strlen(envelope->rawMessage);
+        //if the chunk is larger than 40 or the chunk plus the remaining output is larger than 80
+        if (chunkLength > CHUNK_SIZE ||
+            outputLength + chunkLength >= rawMessageSize)
+        {
+            //something is wrong, empty the message and return 0
+            rawMessage[0] = '\0';
+            return 0;
+        }
+
+        //copy up to 40 chars of rawmessage from the envelope to the the rawmessage we are reassembling 
+        memcpy(rawMessage + outputLength, envelope->rawMessage, chunkLength);
+        //move the outputLength destination along by the size of the chunk
+        outputLength += chunkLength;
+        //terminate the rrawmessage in case this is the last envelope of the array
+        rawMessage[outputLength] = '\0';
+    }
+
+    //if the output length is longer than 80
+    if (outputLength > MAX_FULL_MESSAGE_LENGTH)
+    {
+        //error happened
+        rawMessage[0] = '\0';
+        return 0;
+    }
+
+    return outputLength;
+}
+
 
 
 /* 
@@ -17,6 +183,8 @@
  * 
  * PARAMETERS:  Envelope* envelope - a pointer to the envelope struct containing the raw message and sender information
  *              char* receiptTime - the time the recipient received the message formatted as "HH:MM:SS"
+ *              char* thisClientIP - the IP address of the calling client to determine if the message is incoming or outgoing   
+ *              char* thisClientName - the name of the calling client to determine if the message is incoming or outgoing
  * 
  * RETURNS:     PrettyMessage prettyMessage - struct of a formattable message to display
  */
@@ -24,7 +192,7 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
 {
     PrettyMessage prettyMessage;
     
-    if (envelope == NULL || receiptTime == NULL || thisClientIP == NULL || thisClientName == NULL)
+    if (envelope == NULL || thisClientIP == NULL || thisClientName == NULL)
     {
         //empty the prettyMessage 
         memset(&prettyMessage, 0, sizeof(PrettyMessage));
@@ -32,6 +200,14 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
         
         //check for error upon returning an empty prettyMessage
         return prettyMessage;
+    }
+
+    if (receiptTime != NULL)
+    {
+        strncpy(prettyMessage.receiptTime,
+                receiptTime,
+                sizeof(prettyMessage.receiptTime) - 1);
+        prettyMessage.receiptTime[sizeof(prettyMessage.receiptTime) - 1] = '\0';
     }
     
     //determine the the IP, Name and directionto display and put it in the prettyMessage struct
@@ -62,7 +238,16 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
     //copy the second part of the message into messageLine2 if it exists
     if (splitIndex < (int)(strlen(envelope->rawMessage)))
     {
-        strncpy(prettyMessage.messageLine2, envelope->rawMessage + splitIndex, sizeof(prettyMessage.messageLine2) - 1);
+        int line2Start = (int)splitIndex;
+        if (envelope->rawMessage[line2Start] == ' ' ||
+            envelope->rawMessage[line2Start] == '\n' ||
+            envelope->rawMessage[line2Start] == '\r')
+        {
+            line2Start++;
+        }
+        strncpy(prettyMessage.messageLine2,
+                envelope->rawMessage + line2Start,
+                sizeof(prettyMessage.messageLine2) - 1);
         prettyMessage.messageLine2[sizeof(prettyMessage.messageLine2) - 1] = '\0'; // null-terminate
     } 
     else
@@ -91,7 +276,14 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
 int determineSplitMessage(char* rawMessage)
 {
     int ixSplit = 0;
-    int messageLength = strlen(rawMessage);
+    int messageLength;
+
+    if (rawMessage == NULL)
+    {
+        return 0;
+    }
+
+    messageLength = (int)strlen(rawMessage);
 
     //if the message is longer than 40 chars, find a space to split on
     if (messageLength > 40) {

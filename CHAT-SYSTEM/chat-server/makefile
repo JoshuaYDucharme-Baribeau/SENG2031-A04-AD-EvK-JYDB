@@ -1,6 +1,7 @@
 #makefile for chat-server
 CCompiler = gcc
 CFLAGS = -Wall -Wextra -I../Common/inc -Iinc
+LDLIBS = -lncurses
 
 SRC = src
 INC = inc
@@ -16,7 +17,7 @@ OBJECTS = $(OBJ)/chatServer.o $(OBJ)/userInterface.o $(OBJ)/envelopeUnpacking.o
 
 $(TARGETPROGRAM): $(OBJECTS)
 	@mkdir -p ../chat-server/bin
-	$(CCompiler) $(CFLAGS) -o $(TARGETPROGRAM) $(OBJECTS)
+	$(CCompiler) $(CFLAGS) -o $(TARGETPROGRAM) $(OBJECTS) $(LDLIBS)
 
 
 #compilation of the object files. add additional object files here as needed

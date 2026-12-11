@@ -23,9 +23,11 @@
 #define MAX_CLIENTS 10
 #define MAX_USER_NAME 6
 #define MAX_MSG_INPUT 81
+#define MAX_FULL_MESSAGE_LENGTH 80
 #define IP_ADDRESS_LENGTH 17
 #define MSG_DIRECTION_LENGTH 3
 #define CHUNK_SIZE 40
+#define MAX_ENVELOPE_CHUNKS 2
 #define TIMESTAMP_LENGTH 9
 
 
@@ -36,6 +38,9 @@ typedef struct Envelope{
     char senderName[MAX_USER_NAME];
     char receiverIP[IP_ADDRESS_LENGTH];
     char rawMessage[MAX_MSG_INPUT];
+    int messageId;
+    int chunkIndex;
+    int chunkCount;
 } Envelope;
 
 //pretty message struct which holds the information required for displaying a message
@@ -50,10 +55,26 @@ typedef struct PrettyMessage{
 
 
 //prototypes for envelope unpacking and packing
-PrettyMessage buildIncomingPrettyMessage(char* rawMessage, char* senderIP, char* senderName);
-PrettyMessage buildOutgoingPrettyMessage(char* rawMessage, char* senderIP, char* senderName, char* receiptTime);
 
+//find where to separate a message into to lines if at all
 int determineSplitMessage(char* rawMessage);
+
+//split a message into envelopes for sending
+int splitMessageIntoEnvelopes(Envelope envelopes[MAX_ENVELOPE_CHUNKS], char* senderIP,
+                              char* senderName,
+                              char* receiverIP,
+                              char* rawMessage);
+
+//combine chunks of envelopes into a single message for display
+int reassembleEnvelopeChunks(Envelope envelopes[],
+                             int envelopeCount,
+                             char* rawMessage,
+                             int rawMessageSize);
+
+PrettyMessage buildPrettyMessage(Envelope* envelope,
+                                 char* receiptTime,
+                                 char* thisClientIP,
+                                 char* thisClientName);
 
 //prototypes for user interface
 

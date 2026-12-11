@@ -1,6 +1,7 @@
 #makefile for chatClient
 CCompiler = gcc
 CFLAGS = -Wall -Wextra -I../Common/inc -Iinc
+LDLIBS = -lncurses
 
 SRC = src
 INC = inc
@@ -16,7 +17,7 @@ all: $(TARGETPROGRAM)
 
 $(TARGETPROGRAM): $(OBJECTS)
 	@mkdir -p bin
-	$(CCompiler) $(CFLAGS) -o $(TARGETPROGRAM) $(OBJECTS)
+	$(CCompiler) $(CFLAGS) -o $(TARGETPROGRAM) $(OBJECTS) $(LDLIBS)
 
 $(OBJ)/chatClient.o: $(SRC)/chatClient.c $(HEADERS)
 	@mkdir -p $(OBJ)
