@@ -10,6 +10,7 @@
 #ifndef CHAT_SERVER_H
 #define CHAT_SERVER_H
 
+#include <pthread.h>
 #include "../../Common/inc/common.h"
 
 
@@ -17,19 +18,21 @@ typedef struct {
     int socketFD;
     char userID[MAX_USER_NAME];
     char ipAddress[IP_ADDRESS_LENGTH];
-    //pthread_t threadID;
+    pthread_t threadID;
     bool isActive;
 } ClientInfo;
-
-typedef struct Message {
-    PrettyMessage packet;
-    struct Message *next;
-} Message;
 
 typedef struct {
     Message *head;
     Message *tail;
+    pthread_mutex_t queueLock;
+    pthread_cond_t hasMessages;
 } MessageQueue;
+
+typedef struct {
+    ServerState* server;
+    int slotIndex;
+} ClientThreadArgs;
 
 typedef struct {
     int serverSocketFD;
@@ -37,9 +40,14 @@ typedef struct {
     bool isRunning;
     bool hadFirstClient;
     ClientInfo clients[MAX_CLIENTS];
-    //pthread_mutex_t clientsLock;
+    pthread_mutex_t clientsLock;
     MessageQueue broadCastQueue;
 } ServerState;
+
+typedef struct Message {
+    Envelope envelope;
+    struct Message *next;
+} Message;
 
 
 #endif
