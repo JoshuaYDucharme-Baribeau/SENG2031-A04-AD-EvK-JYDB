@@ -8,9 +8,9 @@ OBJ = obj
 
 TARGETPROGRAM = bin/chat-client
 
-SOURCES = $(SRC)/chatClient.c ../Common/src/userInterface.c
-HEADERS = $(INC)/chatClient.h ../Common/inc/common.h ../Common/inc/userInterface.h
-OBJECTS = $(OBJ)/chatClient.o $(OBJ)/userInterface.o
+SOURCES = $(SRC)/chatClient.c ../Common/src/userInterface.c ../Common/src/envelopeUnpacking.c
+HEADERS = $(INC)/chatClient.h ../Common/inc/common.h
+OBJECTS = $(OBJ)/chatClient.o $(OBJ)/userInterface.o $(OBJ)/envelopeUnpacking.o
 
 all: $(TARGETPROGRAM)
 
@@ -25,6 +25,10 @@ $(OBJ)/chatClient.o: $(SRC)/chatClient.c $(HEADERS)
 $(OBJ)/userInterface.o: ../Common/src/userInterface.c $(HEADERS)
 	@mkdir -p $(OBJ)
 	$(CCompiler) $(CFLAGS) -c ../Common/src/userInterface.c -o $(OBJ)/userInterface.o
+
+$(OBJ)/envelopeUnpacking.o: ../Common/src/envelopeUnpacking.c $(HEADERS)
+	@mkdir -p $(OBJ)
+	$(CCompiler) $(CFLAGS) -c ../Common/src/envelopeUnpacking.c -o $(OBJ)/envelopeUnpacking.o
 
 clean:
 	rm -rf $(OBJ) bin

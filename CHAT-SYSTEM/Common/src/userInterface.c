@@ -1,4 +1,5 @@
-//note that this user interface code also serves as viewmodel code, and is therefore more robust 
+
+#include <stdio.h>
 
 #include "../../Common/inc/common.h"
 
@@ -16,7 +17,8 @@
 void displayMessage(PrettyMessage* prettyMessage)
 {
 
-    
+    printf("IP: %s\n", prettyMessage->displayIP);//placeholder stub
+    return; //placeholder return for compiling
     //ncurses stuff
 
 }

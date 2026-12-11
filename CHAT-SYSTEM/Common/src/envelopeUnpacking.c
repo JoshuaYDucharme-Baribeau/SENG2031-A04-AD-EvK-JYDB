@@ -1,6 +1,7 @@
 
 
 #include <time.h>
+#include <string.h>
 
 #include "../../Common/inc/common.h"
 
@@ -40,7 +41,7 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
         //set the pretty message to display thisClientIP and name and the direction as outgoing
         strncpy(prettyMessage.displayIP, thisClientIP, sizeof(prettyMessage.displayIP) - 1);
         strncpy(prettyMessage.displayName, thisClientName, sizeof(prettyMessage.displayName) - 1);
-        strncpy(prettyMessage.direction, ">>", sizeof(prettyMessage.direction) - 1);
+        strncpy(prettyMessage.direction, ">>", sizeof(prettyMessage.direction));
     }
     //else we are building an incoming message
     else
@@ -48,7 +49,7 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
         //set the pretty message to display the sender's IP and name
         strncpy(prettyMessage.displayIP, envelope->senderIP, sizeof(prettyMessage.displayIP) - 1);
         strncpy(prettyMessage.displayName, envelope->senderName, sizeof(prettyMessage.displayName) - 1);
-        strncpy(prettyMessage.direction, "<<", sizeof(prettyMessage.direction) - 1);
+        strncpy(prettyMessage.direction, "<<", sizeof(prettyMessage.direction));
     }
 
     //determine where to split the message if it is longer than 40 chars
@@ -59,7 +60,7 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
     prettyMessage.messageLine1[splitIndex] = '\0'; // null-terminate
 
     //copy the second part of the message into messageLine2 if it exists
-    if (splitIndex < strlen(envelope->rawMessage))
+    if (splitIndex < (int)(strlen(envelope->rawMessage)))
     {
         strncpy(prettyMessage.messageLine2, envelope->rawMessage + splitIndex, sizeof(prettyMessage.messageLine2) - 1);
         prettyMessage.messageLine2[sizeof(prettyMessage.messageLine2) - 1] = '\0'; // null-terminate
