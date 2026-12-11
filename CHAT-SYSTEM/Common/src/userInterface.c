@@ -6,7 +6,7 @@
 
 
 /* 
- * FUNCTION:    buildIncomingMessageBubble
+ * FUNCTION:    buildIncomingPrettyMessage
  * DESCRIPTION: Builds a formatted string from passed arguments to display in the chat.
  *              Calls a helper to determine where the message must be split to display accross two lines (if needed)
  *              The message also shows the time the client received the message and direction (<<)
@@ -23,9 +23,9 @@
 
 /* 
  * FUNCTION:    displayMessage
- * DESCRIPTION: Displays a formatted message in the chat window.
+ * DESCRIPTION: Displays a formatted message in the chat window from the info in the PrettyMessage struct.
  * 
- * PARAMETERS:  char* prettyMessage - a pointer to the "pretty" formatted 1-80 char message (+ adtl formatchars) to display to the UI
+ * PARAMETERS:  PrettyMessage* prettyMessage - a pointer to the formatted message information to display to the UI
  *
  * 
  * RETURNS: void
@@ -34,7 +34,7 @@
 
 
 /* 
- * FUNCTION:    buildOutgoingMessageBubble
+ * FUNCTION:    buildOutgoingPrettyMessage
  * DESCRIPTION: Builds a formatted string from passed arguments to display in the chat.
  *              Calls a helper to determine where the message must be split to display accross two lines
  *              The messagebubble also shows the time the client received the message and direction (>>)

@@ -10,11 +10,13 @@
 #ifndef CHAT_CLIENT_H
 #define CHAT_CLIENT_H
 
+#include <pthread.h>
+
 #include "../../Common/inc/common.h"
 #include "../../Common/inc/userInterface.h"
 
-typedef struct {
-    char userID[MAX_USER_ID + 1];
+typedef struct ClientState{
+    char userID[MAX_USER_NAME + 1];
     char serverHost[256];
     int serverPort;
     int socketID;
