@@ -13,10 +13,11 @@
 #include <pthread.h>
 #include <stdbool.h>
 
-#include "../../Common/inc/common.h"
+#include "common.h"
+#include "userInterface.h"
 
-typedef struct ClientState {
-    char userID[MAX_USER_NAME];
+typedef struct ClientState{
+    char userID[MAX_USER_NAME + 1];
     char serverHost[256];
     int serverPort;
     int socketID;
@@ -24,7 +25,8 @@ typedef struct ClientState {
     pthread_t recvThreadID;
 } ClientState;
 
-void print_usage(const char* prog_name);
-int parse_args(int argc, char* argv[], char* user_name, char* server_host);
+void print_usage(const char *prog_name);
+int parse_args(int argc, char *argv[], char *user_name, char *server_host);
+int connect_to_server(ClientState *state);
 
 #endif
