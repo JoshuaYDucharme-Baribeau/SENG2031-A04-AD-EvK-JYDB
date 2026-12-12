@@ -1,13 +1,13 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
 #include <ncurses.h>
-#include <unistd.h>
 #include <strings.h>
 
 #include "chatClient.h"
@@ -127,9 +127,100 @@ int connect_to_server(ClientState* state)
     return 1;
 }
 
+//helper function to find this client's ip address
+static int get_client_ip(int socket_fd, char* client_ip)
+{
+    //store the local socket
+    struct sockaddr_in local_address;
+    //store the length/size of the local socket address
+    socklen_t address_length = sizeof(local_address);
+
+    //find the ip of the socket in the non-human readable format
+    if (getsockname(socket_fd, (struct sockaddr*)&local_address, &address_length) < 0)
+    {
+        return 0;
+    }
+
+    //convert this client's IP address to a readable format and store it in client_ip 
+    if (inet_ntop(AF_INET, &local_address.sin_addr, client_ip, IP_ADDRESS_LENGTH) == NULL)
+    {
+        return 0;
+    }
+
+    return 1;
+}
+
+//function that sends a packet (in our case an envelope)
+static int sendPacket(int socket_fd, const void* data, size_t data_length)
+{
+    const char* bytes = data;
+    size_t bytes_sent = 0;
+
+    //send one byte at a time
+    while (bytes_sent < data_length)
+    {
+        ssize_t result = send(socket_fd, bytes + bytes_sent, data_length - bytes_sent, MSG_NOSIGNAL);
+        
+        //if -1 an error occurred
+        if (result < 0)
+        {
+            //if the error was caused by an interruption
+            if (errno == EINTR)
+            {
+                //skip the loop to retry sending the same byte
+                continue;
+            }
+            return 0;
+        }
+
+        //if no bytes were sent
+        if (result == 0)
+        {
+            //rreturn 0 to indicate failure
+            return 0;
+        }
+
+        //increase the amount of bytes sent by the result of the send operation
+        bytes_sent += (size_t)result;
+    }
+
+    return 1;
+}
+
+//send a message (one envelope if the message was 40 chars or less, or two envolopes if more than 40 chars)
+static int send_message_to_server(ClientState* client, char* sender_ip, char* raw_message)
+{
+    //array of envelopes
+    Envelope envelopes[MAX_ENVELOPE_CHUNKS];
+    int envelope_count;
+
+    //determine if there is more than one envelope required and put them in the envelope array
+    envelope_count = splitMessageIntoEnvelopes(envelopes, sender_ip, client->userID, raw_message);
+    
+    //if none, nothing to send
+    if (envelope_count == 0)
+    {
+        return 0;
+    }
+
+    //for each envelope
+    for (int i = 0; i < envelope_count; i++)
+    {
+        //send to the server
+        if (!sendPacket(client->socketID, &envelopes[i], sizeof(envelopes[i])))
+        {
+            return 0;
+        }
+    }
+
+    //success
+    return 1;
+}
+
 int main(int argc, char* argv[])
 {
     ClientState client;
+    char client_ip[IP_ADDRESS_LENGTH];
 
     memset(&client, 0, sizeof(client));
     client.serverPort = DEFAULT_PORT;
@@ -145,6 +236,14 @@ int main(int argc, char* argv[])
     //remove the '!' for testing the client without connecting to the server 
     if (!connect_to_server(&client))
     {
+        return 1;
+    }
+
+    //get the ip address from the helper function and store it in client_ip
+    if (!get_client_ip(client.socketID, client_ip))
+    {
+        perror("Error getting local client IP");
+        close(client.socketID);
         return 1;
     }
 
@@ -191,9 +290,24 @@ int main(int argc, char* argv[])
     //temporary loop to test until there is a proper way to check for the >>bye<< input
     for(int i=0; i<5; i++)
     {
-        //input window will also pack the up to 80 characters of rawMessage into the envelope and prepare it for sending
         input_window(chat_window, char_buf);
-        //display_win will actually use the pretty message to display incoming messages
+        //if the buffer isn't empty, try sending the buffer. If the sending is a failure:
+        if (char_buf[0] != '\0' && !send_message_to_server(&client, client_ip, char_buf))
+        {
+            //get the error
+            int send_error = errno;
+            //close the windows
+            destroy_win(chat_window);
+            destroy_win(msgbox_window);
+            endwin();
+            //close the socket
+            close(client.socketID);
+            //print the error
+            errno = send_error;
+            perror("Error sending message");
+            return 1;
+        }
+        //only display the message if it was successfully sent
         display_win(msgbox_window, char_buf, i, shouldBlank);
     }
     /* tell the user that the 5 messages are done ... */
