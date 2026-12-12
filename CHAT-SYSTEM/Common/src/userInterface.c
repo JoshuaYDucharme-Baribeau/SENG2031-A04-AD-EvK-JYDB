@@ -1,3 +1,13 @@
+/*
+ * FILE         : userInterface.c
+ * PROJECT      : Can We Talk, SENG2031 A04
+ * PROGRAMMERS  : A Deland, J Ducharme-Baribeau, E vanKooy
+ * FIRST VERSION: 03/12/2026
+ * DESCRIPTION  : user interface functions, including window controls
+ * 
+ * 
+ */
+
 
 #include <stdio.h>
 
@@ -26,9 +36,17 @@ void displayMessage(PrettyMessage* prettyMessage)
 
 }
 
-//draw a chat window 
-//  call instructions: store the return value as a window
-//  we will make a message window and a chat window, so call twice and store both 
+/* 
+ * FUNCTION:    create_newwin
+ * DESCRIPTION: Creates a window within the terminal with the passed parameters.
+ *              based on instructor provided Ncurses library samples
+ * 
+ * PARAMETERS:  int height - height of the window
+ *              int width - width of new window
+ *              int starty - y position of the new window
+ *              int startx x position of the new window
+ * RETURNS: WINDOW* - pointer to a new window
+ */
 WINDOW* create_newwin(int height, int width, int starty, int startx)
 {       
   WINDOW *local_win;
@@ -40,7 +58,15 @@ WINDOW* create_newwin(int height, int width, int starty, int startx)
   return local_win;
 }
 
-
+/* 
+ * FUNCTION:    input_window
+ * DESCRIPTION: accepts input in a window within the terminal and records it to the passed char pointer.
+ *              based on instructor provided Ncurses library samples
+ * 
+ * PARAMETERS:  WINDOW* win - the window to accept input from
+ *              char* rawMessage - the char pointere the input is stored to
+ * RETURNS:     nothing
+ */
 void input_window(WINDOW *win, char* rawMessage)
 {
     int length = 0;
@@ -48,6 +74,7 @@ void input_window(WINDOW *win, char* rawMessage)
     int maxRow, maxCol, row = 1, col = 0;
 
 
+    //reset the input window to empty and assess the window dimensions
     blankWin(win);
     getmaxyx(win, maxRow, maxCol);
     bzero(rawMessage, UI_CHAT_BUFFER);
@@ -98,20 +125,51 @@ void input_window(WINDOW *win, char* rawMessage)
 
 //helper ncurses functions
 
+/* 
+ * FUNCTION:    display_win
+ * DESCRIPTION: display window's main functionality.
+ *              based on instructor provided Ncurses library samples
+ * 
+ * PARAMETERS:  WINDOW* win - the window to use as the display
+ *              char* rawMessage - the message to display
+ *              int which row - the row where the cursor should be
+ *              int shouldBlank - flag for whether or not to clear the window contents
+ * RETURNS:     nothing
+ */
 void display_win(WINDOW *win, char *rawMessage, int whichRow, int shouldBlank)
 {
-    if(shouldBlank == 1) blankWin(win);                /* make it a clean window */
-    wmove(win, (whichRow+1), 1);                       /* position cusor at approp row */
+    if(shouldBlank == 1) 
+    {
+        blankWin(win);      /* make it a clean window */
+    }
+    wmove(win, (whichRow+1), 1);    /* position cusor at approp row */
     wprintw(win, rawMessage);
     wrefresh(win);
-} /* display_win */
-     
+}
+
+/* 
+ * FUNCTION:    destroy_win
+ * DESCRIPTION: deletes a window.
+ *              based on instructor provided Ncurses library samples
+ * 
+ * PARAMETERS:  WINDOW* win - the window to delete/destroy
+ *
+ * RETURNS:     nothing
+ */
 void destroy_win(WINDOW *win)
 {
     delwin(win);
-}  /* destory_win */
+}
      
-
+/* 
+ * FUNCTION:    blankWin
+ * DESCRIPTION: Clears contents of a window.
+ *              based on instructor provided Ncurses library samples
+ * 
+ * PARAMETERS:  WINDOW* win - the window to clear
+ *
+ * RETURNS:     nothing
+ */
 void blankWin(WINDOW *win)
 {
     int i;
@@ -125,6 +183,6 @@ void blankWin(WINDOW *win)
     wclrtoeol(win);
     wrefresh(win);
     }
-    box(win, 0, 0);             /* draw the box again */
+    box(win, 0, 0);
     wrefresh(win);
 }
