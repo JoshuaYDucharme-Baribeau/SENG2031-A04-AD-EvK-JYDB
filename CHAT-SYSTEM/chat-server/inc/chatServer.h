@@ -67,4 +67,8 @@ void queueMessage(MessageQueue* queue, const Envelope* envelope);
 void deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server);
 void killQueue(MessageQueue* queue);
 
+// Envelope prototypes
+int sendEnvelope(int socketFD, const Envelope* envelope);
+int recvEnvelope(int socketFD, Envelope* envelope);
+
 #endif

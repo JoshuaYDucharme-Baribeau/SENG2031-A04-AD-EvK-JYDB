@@ -17,16 +17,14 @@
 #include <arpa/inet.h>
 #include "../inc/chatServer.h"
 
-static int sendEnvelope(int socketFD, const Envelope* envelope);
-static int recvEnvelope(int socketFD, Envelope* envelope);
 
 /*
 * Function   : startupServer
 * Desctiption:
-*   
+*   Starts the Server and it's necessities.
 * Parameters :
-*   ServerState* server - 
-*   int port            -
+*   ServerState* server - Pointer to master server state.
+*   int port            - Port to bind with.
 * Returns    : 
 *   int - 0 on success, -1 on failure.
 */
@@ -37,9 +35,9 @@ int startupServer(ServerState* server, int port) {
 /*
 * Function   : runningServer
 * Desctiption:
-*   
+*   Main running loop.
 * Parameters :
-*   ServerState* server - 
+*   ServerState* server - Pointer to master server state.
 * Returns    : 
 *   
 */
@@ -50,9 +48,9 @@ void runningServer(ServerState* server) {
 /*
 * Function   : killServer
 * Desctiption:
-*   
+*   Kills the Server and necessities.
 * Parameters :
-*   ServerState* server - 
+*   ServerState* server - Pointer to master server state.
 * Returns    : 
 *   
 */
@@ -63,11 +61,11 @@ void killServer(ServerState* server) {
 /*
 * Function   : addNewClient
 * Desctiption:
-*   
+*   Adds a new Client to the list, if space available.
 * Parameters :
-*   ServerState* server   - 
-*   int clientFD          - 
-*   const char* ipAddress -
+*   ServerState* server   - Pointer to master server state.
+*   int clientFD          - Accepted client's file descriptor.
+*   const char* ipAddress - IPv4 address string.
 * Returns    : 
 *   int - Client slot index, or -1 if full.
 */
@@ -78,10 +76,10 @@ int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
 /*
 * Function   : killClient
 * Desctiption:
-*   
+*   Kills a Client by slotIndex, triggers shutdown if all dead.
 * Parameters :
-*   ServerState* server - 
-*   int slotIndex       -
+*   ServerState* server - Pointer to master server state.
+*   int slotIndex       - Index of client to kill.
 * Returns    : 
 *   
 */
@@ -92,9 +90,9 @@ void killClient(ServerState* server, int slotIndex) {
 /*
 * Function   : makeQueue
 * Desctiption:
-*   
+*   Initializes the MessageQueue and mutex.
 * Parameters :
-*   MessageQueue* queue - 
+*   MessageQueue* queue - Pointer to MessageQueue.
 * Returns    : 
 *   
 */
@@ -105,10 +103,10 @@ void makeQueue(MessageQueue* queue) {
 /*
 * Function   : queueMessage
 * Desctiption:
-*   
+*   Adds a message to the MessageQueue.
 * Parameters :
-*   MessageQueue* queue - 
-*   const Envelope* envelope  -
+*   MessageQueue* queue       - Pointer to MessageQueue.
+*   const Envelope* envelope  - Envelope to enqueue.
 * Returns    : 
 *   
 */
@@ -119,10 +117,10 @@ void queueMessage(MessageQueue* queue, const Envelope* envelope) {
 /*
 * Function   : deleteMessage
 * Desctiption:
-*   
+*   Deletes a message from the MessageQueue.
 * Parameters :
-*   MessageQueue* queue       - 
-*   Envelope* envelope        -
+*   MessageQueue* queue       - Pointer to MessageQueue.
+*   Envelope* envelope        - Destination for popped Envelope.
 *   const ServerState* server - 
 * Returns    : 
 *   int - 1 if envelope dequeued, 0 if shutdown with empty queue.
@@ -134,9 +132,9 @@ int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* se
 /*
 * Function   : killQueue
 * Desctiption:
-*   
+*   Kills the MessageQueue and mutex.
 * Parameters :
-*   MessageQueue* queue - 
+*   MessageQueue* queue - Pointer to MessageQueue.
 * Returns    : 
 *   
 */
@@ -154,7 +152,7 @@ void killQueue(MessageQueue* queue) {
 * Returns    : 
 *   int - 1 if whole envelope sent, 0 on disconnect/error.
 */
-static int sendEnvelope(int socketFD, const Envelope* envelope) {
+int sendEnvelope(int socketFD, const Envelope* envelope) {
 
 }
 
@@ -163,11 +161,11 @@ static int sendEnvelope(int socketFD, const Envelope* envelope) {
 * Desctiption:
 *   Reads a whole Envelope from a socket.
 * Parameters :
-*   int socketFD       - Target file descriptor.
+*   int socketFD       - Source file descriptor.
 *   Envelope* envelope - Envelope to read.
 * Returns    : 
 *   int - 1 if whole envelope read, 0 on EOF/error.
 */
-static int recvEnvelope(int socketFD, Envelope* envelope) {
+int recvEnvelope(int socketFD, Envelope* envelope) {
 
 }
