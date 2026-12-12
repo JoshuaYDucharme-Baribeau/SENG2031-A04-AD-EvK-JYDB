@@ -146,7 +146,15 @@ void killClient(ServerState* server, int slotIndex) {
 * Returns    : None.
 */
 void broadcastMessages(ServerState* server) {
+    Envelope leaving;
 
+    while (deleteMessage(&server->broadcastQueue, &leaving, server)) {
+        for (int i = 0; i < MAX_CLIENTS; i++) {
+            if (server->clients[i].isActive && server->clients[i].socketFD >= 0) {
+                sendEnvelope(server->clients[i].socketFD, &leaving);
+            }
+        }
+    }
 }
 
 /*

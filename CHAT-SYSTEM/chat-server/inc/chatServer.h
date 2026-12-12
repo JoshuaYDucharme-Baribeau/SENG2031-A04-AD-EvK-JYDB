@@ -15,7 +15,7 @@
 #include "../../Common/inc/common.h"
 
 
-typedef struct ClientInfo{
+typedef struct {
     int socketFD;
     char userID[MAX_USER_NAME];
     char ipAddress[IP_ADDRESS_LENGTH];
@@ -23,35 +23,32 @@ typedef struct ClientInfo{
     bool isActive;
 } ClientInfo;
 
-typedef struct Message Message;
-typedef struct ServerState ServerState;
-
-typedef struct MessageQueue{
+typedef struct {
     Message* head;
     Message* tail;
-    pthread_mutex_t queueLock;
-    pthread_cond_t hasMessages;
+    // pthread_mutex_t queueLock;
+    // pthread_cond_t hasMessages;
 } MessageQueue;
 
-typedef struct ClientThreadArgs {
+typedef struct {
     ServerState* server;
     bool slotIndex;
 } ClientThreadArgs;
 
-struct ServerState {
+typedef struct {
     int serverSocketFD;
     int activeClientCount;
     bool isRunning;
     bool hadFirstClient;
     ClientInfo clients[MAX_CLIENTS];
-    pthread_mutex_t clientsLock;
+    // pthread_mutex_t clientsLock;
     MessageQueue broadcastQueue;
-};
+} ServerState;
 
-struct Message {
+typedef struct {
     Envelope envelope;
     struct Message* next;
-};
+} Message;
 
 // Server actual prototypes
 int startupServer(ServerState* server, int port);
@@ -68,7 +65,7 @@ void broadcastMessages(ServerState* server);
 // Queue prototypes
 void makeQueue(MessageQueue* queue);
 void queueMessage(MessageQueue* queue, const Envelope* envelope);
-void deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server);
+int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server);
 void killQueue(MessageQueue* queue);
 
 // Envelope prototypes
