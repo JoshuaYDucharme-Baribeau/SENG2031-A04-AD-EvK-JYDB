@@ -94,10 +94,15 @@ void killClient(ServerState* server, int slotIndex) {
 * Parameters :
 *   MessageQueue* queue - Pointer to MessageQueue.
 * Returns    : 
-*   
+*   void - End if queue dead.
 */
 void makeQueue(MessageQueue* queue) {
+    if (queue == NULL) return;
 
+    queue->head = NULL;
+    queue->tail = NULL;
+    //pthread_mutex_init(&queue->queueLock, NULL);
+    
 }
 
 /*
@@ -108,10 +113,24 @@ void makeQueue(MessageQueue* queue) {
 *   MessageQueue* queue       - Pointer to MessageQueue.
 *   const Envelope* envelope  - Envelope to enqueue.
 * Returns    : 
-*   
+*   void - End if queue, envelope, or node dead.
 */
 void queueMessage(MessageQueue* queue, const Envelope* envelope) {
+    if (queue == NULL || envelope == NULL) return;
 
+    Message* node = (Message*)malloc(sizeof(Message));
+    if (node == NULL) return;
+
+    node->envelope = *envelope;
+    node->next = NULL;
+
+    if (queue->tail == NULL) {
+        queue->head = node;
+        queue->tail = node;
+    } else {
+        queue->tail->next = node;
+        queue->tail = node;
+    }
 }
 
 /*
@@ -126,7 +145,17 @@ void queueMessage(MessageQueue* queue, const Envelope* envelope) {
 *   int - 1 if envelope dequeued, 0 if shutdown with empty queue.
 */
 int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server) {
+    if (queue == NULL || envelope == NULL || server == NULL) return 0;
 
+    if (queue->head == NULL) return 0;
+
+    Message* node = queue->head;
+    *envelope = node->envelope;
+    queue->head = node->next;
+    if (queue->head == NULL) queue->tail = NULL;
+
+    free(node);
+    return 1;
 }
 
 /*
@@ -136,10 +165,20 @@ int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* se
 * Parameters :
 *   MessageQueue* queue - Pointer to MessageQueue.
 * Returns    : 
-*   
+*   void - End if nothing to kill.
 */
 void killQueue(MessageQueue* queue) {
+    if (queue == NULL) return;
 
+    Message* current = queue->head;
+    while (current != NULL) {
+        Message* next = current->next;
+        free(current);
+        current = next;
+    }
+
+    queue->head = NULL;
+    queue->tail = NULL;
 }
 
 /*
