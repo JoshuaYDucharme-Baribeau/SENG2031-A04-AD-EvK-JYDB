@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <sys/select.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -42,7 +43,49 @@ int startupServer(ServerState* server, int port) {
 *   void - End if server null.
 */
 void runningServer(ServerState* server) {
+    fd_set readFDs;
+    int maxFD;
 
+    if (server == NULL) return;
+
+    while (server->isRunning) {
+        FD_ZERO(&readFDs);
+        maxFD = -1;
+
+        if (server->serverSocketFD >= 0) {
+            FD_SET(server->serverSocketFD, &readFDs);
+            maxFD = server->serverSocketFD;
+        }
+
+        for (int i = 0; i < MAX_CLIENTS; i++) {
+            if (server->clients[i].isActive && server->clients[i].socketFD >= 0) {
+                FD_SET(server->clients[i].socketFD, &readFDs);
+                if (server->clients[i].socketFD > maxFD) {
+                    maxFD = server->clients[i].socketFD;
+                }
+            }
+        }
+
+        if (maxFD < 0) break;
+
+        if (select(maxFD + 1, &readFDs, NULL, NULL, NULL) < 0) {
+            if (!server->isRunning) break;
+            continue;
+        }
+        
+        if (server->serverSocketFD >= 0 && FD_ISSET(server->serverSocketFD, &readFDs)) {
+            // handleNewClient(server);
+        }
+
+        for (int i = 0; i < MAX_CLIENTS; i++) {
+            if (server->clients[i].isActive &&
+                server->clients[i].socketFD >= 0 &&
+                FD_ISSET(server->serverSocketFD, &readFDs)) {
+                // handleClientInput(server);
+            }
+        }
+        broadcastMessages(server);
+    }
 }
 
 /*
