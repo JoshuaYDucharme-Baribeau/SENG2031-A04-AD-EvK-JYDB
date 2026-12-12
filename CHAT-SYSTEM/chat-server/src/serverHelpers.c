@@ -70,7 +70,22 @@ void killServer(ServerState* server) {
 *   int - Client slot index, or -1 if full.
 */
 int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
+    if (server == NULL || ipAddress == NULL) return -1;
 
+    for (int i = 0; i < MAX_CLIENTS; i++) {
+        if (!server->clients[i].isActive) {
+            server->clients[i].socketFD = clientFD;
+            server->clients[i].isActive = true;
+            strncpy(server->clients[i].ipAddress, ipAddress, IP_ADDRESS_LENGTH - 1);
+            server->clients[i].ipAddress[IP_ADDRESS_LENGTH - 1] = '\0';
+            server->clients[i].userID[0] = '\0';
+
+            server->activeClientCount++;
+            server->hadFirstClient = true;
+            return i;
+        }
+    }
+    return -1;
 }
 
 /*
@@ -81,10 +96,30 @@ int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
 *   ServerState* server - Pointer to master server state.
 *   int slotIndex       - Index of client to kill.
 * Returns    : 
-*   
+*   void - End if server null, or slotIndex < 0/>= MAX_CLIENTS.
 */
 void killClient(ServerState* server, int slotIndex) {
+    if (server == NULL || slotIndex < 0 || slotIndex >= MAX_CLIENTS) return;
 
+    if (server->clients[slotIndex].isActive) {
+        if (server->clients[slotIndex].socketFD >= 0) {
+            close(server->clients[slotIndex].socketFD);
+            server->clients[slotIndex].socketFD = -1;
+        }
+        server->clients[slotIndex].isActive = false;
+        server->clients[slotIndex].userID[0] = '\0';
+        server->clients[slotIndex].ipAddress[0] = '\0';
+
+        server->activeClientCount--;
+
+        if (server->hadFirstClient && server->activeClientCount <= 0) {
+            server->isRunning = false;
+            if (server->serverSocketFD >= 0) {
+                close(server->serverSocketFD);
+                server->serverSocketFD = -1;
+            }
+        }
+    }
 }
 
 /*
