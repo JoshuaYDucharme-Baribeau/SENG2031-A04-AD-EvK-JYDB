@@ -6,6 +6,10 @@
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <ncurses.h>
+#include <unistd.h>
+#include <strings.h>
+
 #include "chatClient.h"
 
 void print_usage(const char* prog_name)
@@ -138,10 +142,70 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    //remove the '!' for testing the client without connecting to the server 
     if (!connect_to_server(&client))
     {
         return 1;
     }
+
+    //initialize the UI
+
+    WINDOW *chat_window, *msgbox_window;
+    
+    //set up for the ncurrses windows
+    initscr();
+    cbreak();
+    noecho();
+    refresh();
+    int shouldBlank = 0;
+
+    
+    //output area 
+    int msg_startx = 1;
+    int msg_width = MAX_OUTPUT_CHARS_DISPLAYED + 2; //room for 78 chars plus 2 for the borders on the ends
+    int msg_starty = 0;
+    int msg_height = MAX_OUTPUT_LINES_DISPLAYED + 2; //2 border lines
+
+    //input area
+    int chat_startx = 1;
+    int chat_width = MAX_OUTPUT_CHARS_DISPLAYED + 4; //room for 80 chars plus 2 for the borders on the ends
+    int chat_starty = msg_height;
+    int chat_height = LINES - chat_starty;
+    
+    char char_buf[UI_CHAT_BUFFER];
+    
+
+    msgbox_window = create_newwin(msg_height, msg_width, msg_starty, msg_startx);
+    scrollok(msgbox_window, TRUE);
+    chat_window = create_newwin(chat_height, chat_width, chat_starty, chat_startx);
+    scrollok(chat_window, TRUE);
+
+    //UI initialization complete
+
+    //allow the user to enter messages until the client types ">>bye<<"
+    // while(true)
+    // {
+        
+    // }
+
+    //temporary loop to test until there is a proper way to check for the >>bye<< input
+    for(int i=0; i<5; i++)
+    {
+        //input window will also pack the up to 80 characters of rawMessage into the envelope and prepare it for sending
+        input_window(chat_window, char_buf);
+        //display_win will actually use the pretty message to display incoming messages
+        display_win(msgbox_window, char_buf, i, shouldBlank);
+    }
+    /* tell the user that the 5 messages are done ... */
+    shouldBlank = 1;
+    sprintf(char_buf,"Messaging is complete ... destroying window in 5 seconds");
+    display_win(msgbox_window, char_buf, 0, shouldBlank);
+
+    sleep(5);                   /* to get a delay */
+
+    destroy_win(chat_window);
+    destroy_win(msgbox_window);
+    endwin();
 
     printf("Connected '%s' to %s:%d (socket %d)\n",
         client.userID, client.serverHost, client.serverPort, client.socketID);

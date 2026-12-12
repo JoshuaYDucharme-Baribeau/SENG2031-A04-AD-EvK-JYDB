@@ -18,6 +18,9 @@
 // #include <time.h>
 // #include <pthread.h>
 
+#include <ncurses.h>
+
+
 #define DEFAULT_PORT 1234
 //This just needs to be above 1023 otherwise we need to deal with govenrment stuff
 #define MAX_CLIENTS 10
@@ -29,6 +32,12 @@
 #define CHUNK_SIZE 40
 #define MAX_ENVELOPE_CHUNKS 2
 #define TIMESTAMP_LENGTH 9
+
+//UI AND NCURSES DEFINITIONS
+#define MAX_OUTPUT_LINES_DISPLAYED 10
+#define MAX_OUTPUT_CHARS_DISPLAYED 78
+#define UI_CHAT_BUFFER 8192
+
 
 
 // Structs
@@ -76,8 +85,21 @@ PrettyMessage buildPrettyMessage(Envelope* envelope,
                                  char* thisClientIP,
                                  char* thisClientName);
 
-//prototypes for user interface
+//prototypes for user interface and ncurses
 
 void displayMessage(PrettyMessage* prettyMessage);
+
+
+WINDOW* create_newwin(int height, int width, int starty, int startx);
+
+void input_window(WINDOW *win, char* word);
+
+void display_win(WINDOW *win, char *word, int whichRow, int shouldBlank);
+
+void destroy_win(WINDOW *win);
+
+void blankWin(WINDOW *win);
+
+
 
 #endif
