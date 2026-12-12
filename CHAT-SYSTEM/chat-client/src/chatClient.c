@@ -121,6 +121,129 @@ int connect_to_server(ClientState* state)
     state->socketID = sock_fd;
     state->isConnected = true;
     return 1;
+} 
+int send_chat_message(ClientState* state, const char* local_ip, const char* msg_text)
+{
+    Envelope envelopes[MAX_ENVELOPE_CHUNKS];
+    char sender_ip[IP_ADDRESS_LENGTH];
+    char sender_name[MAX_USER_NAME];
+    char receiver_ip[IP_ADDRESS_LENGTH];
+    char raw_copy[MAX_MSG_INPUT];
+    int chunk_count;
+    int i;
+
+    if (state == NULL || !state->isConnected || state->socketID < 0 || msg_text == NULL)
+    {
+        return 0;
+    }
+
+    memset(sender_ip, 0, sizeof(sender_ip));
+    memset(sender_name, 0, sizeof(sender_name));
+    memset(receiver_ip, 0, sizeof(receiver_ip));
+    memset(raw_copy, 0, sizeof(raw_copy));
+
+    if (local_ip != NULL && local_ip[0] != '\0')
+    {
+        strncpy(sender_ip, local_ip, IP_ADDRESS_LENGTH - 1);
+        sender_ip[IP_ADDRESS_LENGTH - 1] = '\0';
+    }
+    else
+    {
+        strncpy(sender_ip, "127.0.0.1", IP_ADDRESS_LENGTH - 1);
+        sender_ip[IP_ADDRESS_LENGTH - 1] = '\0';
+    }
+
+    strncpy(sender_name, state->userID, MAX_USER_NAME - 1);
+    sender_name[MAX_USER_NAME - 1] = '\0';
+
+    strncpy(receiver_ip, state->serverHost, IP_ADDRESS_LENGTH - 1);
+    receiver_ip[IP_ADDRESS_LENGTH - 1] = '\0';
+
+    strncpy(raw_copy, msg_text, MAX_FULL_MESSAGE_LENGTH);
+    raw_copy[MAX_FULL_MESSAGE_LENGTH] = '\0';
+
+    chunk_count = splitMessageIntoEnvelopes(envelopes, sender_ip, sender_name, receiver_ip, raw_copy);
+    if (chunk_count <= 0)
+    {
+        return 0;
+    }
+
+    for (i = 0; i < chunk_count; i++)
+    {
+        ssize_t sent = send(state->socketID, &envelopes[i], sizeof(Envelope), 0);
+        if (sent != (ssize_t)sizeof(Envelope))
+        {
+            perror("Error sending envelope");
+            return 0;
+        }
+    }
+
+    return 1;
+}
+
+void* receive_thread_func(void* arg)
+{
+    ClientState* state = (ClientState*)arg;
+    Envelope incoming;
+    char full_msg[MAX_MSG_INPUT];
+    char time_buf[TIMESTAMP_LENGTH];
+    time_t now;
+    struct tm* tm_now;
+    PrettyMessage pretty;
+
+    if (state == NULL)
+    {
+        return NULL;
+    }
+
+    while (state->isConnected && state->socketID >= 0)
+    {
+        ssize_t bytes_read = recv(state->socketID, &incoming, sizeof(Envelope), 0);
+        if (bytes_read <= 0)
+        {
+            state->isConnected = false;
+            break;
+        }
+
+        if (reassembleEnvelopeChunks(&incoming, 1, full_msg, sizeof(full_msg)) > 0)
+        {
+            strncpy(incoming.rawMessage, full_msg, MAX_MSG_INPUT - 1);
+            incoming.rawMessage[MAX_MSG_INPUT - 1] = '\0';
+        }
+
+        now = time(NULL);
+        tm_now = localtime(&now);
+        if (tm_now != NULL)
+        {
+            strftime(time_buf, sizeof(time_buf), "%H:%M:%S", tm_now);
+        }
+        else
+        {
+            strncpy(time_buf, "00:00:00", sizeof(time_buf) - 1);
+            time_buf[sizeof(time_buf) - 1] = '\0';
+        }
+
+        pretty = buildPrettyMessage(&incoming, time_buf, "127.0.0.1", state->userID);
+        displayMessage(&pretty);
+    }
+
+    return NULL;
+}
+
+void disconnect_from_server(ClientState* state)
+{
+    if (state == NULL)
+    {
+        return;
+    }
+
+    state->isConnected = false;
+
+    if (state->socketID >= 0)
+    {
+        close(state->socketID);
+        state->socketID = -1;
+    }
 }
 
 int main(int argc, char* argv[])

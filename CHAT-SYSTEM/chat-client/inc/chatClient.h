@@ -14,10 +14,10 @@
 #include <stdbool.h>
 
 #include "common.h"
+#include "userInterface.h"
 
-
-typedef struct ClientState{
-    char userID[MAX_USER_NAME + 1];
+typedef struct ClientState {
+    char userID[MAX_USER_NAME];
     char serverHost[256];
     int serverPort;
     int socketID;
@@ -25,8 +25,11 @@ typedef struct ClientState{
     pthread_t recvThreadID;
 } ClientState;
 
-void print_usage(const char *prog_name);
-int parse_args(int argc, char *argv[], char *user_name, char *server_host);
-int connect_to_server(ClientState *state);
+void print_usage(const char* prog_name);
+int parse_args(int argc, char* argv[], char* user_name, char* server_host);
+int connect_to_server(ClientState* state);
+int send_chat_message(ClientState* state, const char* local_ip, const char* msg_text);
+void* receive_thread_func(void* arg);
+void disconnect_from_server(ClientState* state);
 
 #endif
