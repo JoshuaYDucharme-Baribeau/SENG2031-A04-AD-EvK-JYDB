@@ -138,6 +138,18 @@ void killClient(ServerState* server, int slotIndex) {
 }
 
 /*
+* Function   : broadcastMessages
+* Desctiption:
+*   Broadcasts queued messages to active clients.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+* Returns    : None.
+*/
+void broadcastMessages(ServerState* server) {
+
+}
+
+/*
 * Function   : makeQueue
 * Desctiption:
 *   Initializes the MessageQueue and mutex.
