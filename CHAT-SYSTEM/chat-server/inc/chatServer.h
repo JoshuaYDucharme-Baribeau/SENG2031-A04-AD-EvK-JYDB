@@ -45,7 +45,7 @@ typedef struct {
     MessageQueue broadcastQueue;
 } ServerState;
 
-typedef struct Message {
+typedef struct {
     Envelope envelope;
     struct Message* next;
 } Message;
