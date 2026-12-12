@@ -192,7 +192,20 @@ void killQueue(MessageQueue* queue) {
 *   int - 1 if whole envelope sent, 0 on disconnect/error.
 */
 int sendEnvelope(int socketFD, const Envelope* envelope) {
+    size_t totalSent = 0;
+    size_t length = sizeof(Envelope);
+    const char* point = (const char*)envelope;
 
+    if (envelope == NULL || socketFD < 0) return 0;
+
+    while (totalSent < length) {
+        ssize_t sent = send(socketFD, point + totalSent, length - totalSent, 0);
+        if (sent <= 0) {
+            return 0;
+        }
+        totalSent += (size_t)sent;
+    }
+    return 1;
 }
 
 /*
@@ -206,5 +219,18 @@ int sendEnvelope(int socketFD, const Envelope* envelope) {
 *   int - 1 if whole envelope read, 0 on EOF/error.
 */
 int recvEnvelope(int socketFD, Envelope* envelope) {
+    size_t totalRecv = 0;
+    size_t length = sizeof(Envelope);
+    char* point = (char*)envelope;
 
+    if (envelope == NULL || socketFD < 0) return 0;
+
+    while (totalRecv < length) {
+        ssize_t recv = send(socketFD, point + totalRecv, length - totalRecv, 0);
+        if (recv <= 0) {
+            return 0;
+        }
+        totalRecv += (size_t)recv;
+    }
+    return 1;
 }
