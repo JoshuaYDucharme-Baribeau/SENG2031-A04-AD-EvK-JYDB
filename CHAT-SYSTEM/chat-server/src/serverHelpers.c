@@ -1,0 +1,171 @@
+/*
+* File         : serverHelpers.c
+* Project      : Can-We-Talk?
+* Programmers  :
+*   Alyx Deland, Josh Ducharme-Baribeau, Erik Vankooy
+* First Version: 12/12/2026
+* Description  :
+*   Helper functions for the chat server.
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include "../inc/chatServer.h"
+
+
+/*
+* Function   : startupServer
+* Desctiption:
+*   Starts the Server and it's necessities.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+*   int port            - Port to bind with.
+* Returns    : 
+*   int - 0 on success, -1 on failure.
+*/
+int startupServer(ServerState* server, int port) {
+
+}
+
+/*
+* Function   : runningServer
+* Desctiption:
+*   Main running loop.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+* Returns    : 
+*   
+*/
+void runningServer(ServerState* server) {
+
+}
+
+/*
+* Function   : killServer
+* Desctiption:
+*   Kills the Server and necessities.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+* Returns    : 
+*   
+*/
+void killServer(ServerState* server) {
+
+}
+
+/*
+* Function   : addNewClient
+* Desctiption:
+*   Adds a new Client to the list, if space available.
+* Parameters :
+*   ServerState* server   - Pointer to master server state.
+*   int clientFD          - Accepted client's file descriptor.
+*   const char* ipAddress - IPv4 address string.
+* Returns    : 
+*   int - Client slot index, or -1 if full.
+*/
+int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
+
+}
+
+/*
+* Function   : killClient
+* Desctiption:
+*   Kills a Client by slotIndex, triggers shutdown if all dead.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+*   int slotIndex       - Index of client to kill.
+* Returns    : 
+*   
+*/
+void killClient(ServerState* server, int slotIndex) {
+
+}
+
+/*
+* Function   : makeQueue
+* Desctiption:
+*   Initializes the MessageQueue and mutex.
+* Parameters :
+*   MessageQueue* queue - Pointer to MessageQueue.
+* Returns    : 
+*   
+*/
+void makeQueue(MessageQueue* queue) {
+
+}
+
+/*
+* Function   : queueMessage
+* Desctiption:
+*   Adds a message to the MessageQueue.
+* Parameters :
+*   MessageQueue* queue       - Pointer to MessageQueue.
+*   const Envelope* envelope  - Envelope to enqueue.
+* Returns    : 
+*   
+*/
+void queueMessage(MessageQueue* queue, const Envelope* envelope) {
+
+}
+
+/*
+* Function   : deleteMessage
+* Desctiption:
+*   Deletes a message from the MessageQueue.
+* Parameters :
+*   MessageQueue* queue       - Pointer to MessageQueue.
+*   Envelope* envelope        - Destination for popped Envelope.
+*   const ServerState* server - 
+* Returns    : 
+*   int - 1 if envelope dequeued, 0 if shutdown with empty queue.
+*/
+int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server) {
+
+}
+
+/*
+* Function   : killQueue
+* Desctiption:
+*   Kills the MessageQueue and mutex.
+* Parameters :
+*   MessageQueue* queue - Pointer to MessageQueue.
+* Returns    : 
+*   
+*/
+void killQueue(MessageQueue* queue) {
+
+}
+
+/*
+* Function   : sendEnvelope
+* Desctiption:
+*   Writes a whole Envelope to a socket.
+* Parameters :
+*   int socketFD             - Target file descriptor.
+*   const Envelope* envelope - Pointer to Envelope to send.
+* Returns    : 
+*   int - 1 if whole envelope sent, 0 on disconnect/error.
+*/
+int sendEnvelope(int socketFD, const Envelope* envelope) {
+
+}
+
+/*
+* Function   : recvEnvelope
+* Desctiption:
+*   Reads a whole Envelope from a socket.
+* Parameters :
+*   int socketFD       - Source file descriptor.
+*   Envelope* envelope - Envelope to read.
+* Returns    : 
+*   int - 1 if whole envelope read, 0 on EOF/error.
+*/
+int recvEnvelope(int socketFD, Envelope* envelope) {
+
+}
