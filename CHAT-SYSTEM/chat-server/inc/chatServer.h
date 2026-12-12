@@ -10,7 +10,7 @@
 #ifndef CHAT_SERVER_H
 #define CHAT_SERVER_H
 
-#include <pthread.h>
+//#include <pthread.h>
 #include <stdbool.h>
 #include "../../Common/inc/common.h"
 
@@ -60,7 +60,7 @@ void killServer(ServerState* server);
 
 // Client management prototypes
 int addNewClient(ServerState* server, int clientFD, const char* ipAddress);
-int killClient(ServerState* server, int slotIndex);
+void killClient(ServerState* server, int slotIndex);
 // void clientThread();
 // void broadcastThread();
 
