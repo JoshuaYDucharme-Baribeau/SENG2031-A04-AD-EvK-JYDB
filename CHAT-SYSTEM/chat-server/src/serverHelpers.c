@@ -39,7 +39,7 @@ int startupServer(ServerState* server, int port) {
 * Parameters :
 *   ServerState* server - Pointer to master server state.
 * Returns    : 
-*   
+*   void - End if server null.
 */
 void runningServer(ServerState* server) {
 
@@ -52,10 +52,25 @@ void runningServer(ServerState* server) {
 * Parameters :
 *   ServerState* server - Pointer to master server state.
 * Returns    : 
-*   
+*   void - End if server null.
 */
 void killServer(ServerState* server) {
+    if (server == NULL) return;
 
+    for (int i =0; i < MAX_CLIENTS; i++) {
+        if (server->clients[i].isActive && server->clients[i].socketFD >= 0) {
+            close(server->clients[i].socketFD);
+            server->clients[i].socketFD = -1;
+            server->clients[i].isActive = false;
+        }
+    }
+
+    if (server->serverSocketFD >= 0) {
+        close(server->serverSocketFD);
+        server->serverSocketFD = -1;
+    }
+
+    killQueue(&server->broadcastQueue);
 }
 
 /*
