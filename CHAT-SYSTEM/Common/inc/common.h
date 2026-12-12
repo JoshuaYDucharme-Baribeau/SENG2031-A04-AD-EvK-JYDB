@@ -45,7 +45,6 @@
 typedef struct Envelope{
     char senderIP[IP_ADDRESS_LENGTH];
     char senderName[MAX_USER_NAME];
-    char receiverIP[IP_ADDRESS_LENGTH];
     char rawMessage[MAX_MSG_INPUT];
     int messageId;
     int chunkIndex;
@@ -71,7 +70,6 @@ int determineSplitMessage(char* rawMessage);
 //split a message into envelopes for sending
 int splitMessageIntoEnvelopes(Envelope envelopes[MAX_ENVELOPE_CHUNKS], char* senderIP,
                               char* senderName,
-                              char* receiverIP,
                               char* rawMessage);
 
 //combine chunks of envelopes into a single message for display

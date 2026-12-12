@@ -15,14 +15,12 @@ static int nextMessageId = 1;
  * PARAMETERS:  Envelope envelopes[MAX_ENVELOPE_CHUNKS] - array of envelope structs to that will be filled and sent
  *              char* senderIP - the IP address of the sender
  *              char* senderName - the name of the sender
- *              char* receiverIP - the IP address of the receiver
  *              char* rawMessage - the raw message to split
  * RETURNS:     int - the number of envelopes created
  */
 int splitMessageIntoEnvelopes(Envelope envelopes[MAX_ENVELOPE_CHUNKS],
                               char* senderIP,
                               char* senderName,
-                              char* receiverIP,
                               char* rawMessage)
 {
     int messageLength;
@@ -33,7 +31,7 @@ int splitMessageIntoEnvelopes(Envelope envelopes[MAX_ENVELOPE_CHUNKS],
 
     //check for missing information
     if (envelopes == NULL || senderIP == NULL || senderName == NULL ||
-        receiverIP == NULL || rawMessage == NULL)
+        rawMessage == NULL)
     {
         return 0; //error, missing info
     }
@@ -70,7 +68,6 @@ int splitMessageIntoEnvelopes(Envelope envelopes[MAX_ENVELOPE_CHUNKS],
         //copy the information of the chunk into an envelope of index i
         strncpy(envelopes[i].senderIP, senderIP, IP_ADDRESS_LENGTH - 1);
         strncpy(envelopes[i].senderName, senderName, MAX_USER_NAME - 1);
-        strncpy(envelopes[i].receiverIP, receiverIP, IP_ADDRESS_LENGTH - 1);
         strncpy(envelopes[i].rawMessage, rawMessage + (i * CHUNK_SIZE), (size_t)chunkLength);
         envelopes[i].rawMessage[chunkLength] = '\0';
         envelopes[i].messageId = messageId;

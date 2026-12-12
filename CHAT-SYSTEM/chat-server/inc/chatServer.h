@@ -15,7 +15,7 @@
 #include "../../Common/inc/common.h"
 
 
-typedef struct {
+typedef struct ClientInfo{
     int socketFD;
     char userID[MAX_USER_NAME];
     char ipAddress[IP_ADDRESS_LENGTH];
@@ -23,19 +23,22 @@ typedef struct {
     bool isActive;
 } ClientInfo;
 
-typedef struct {
+typedef struct Message Message;
+typedef struct ServerState ServerState;
+
+typedef struct MessageQueue{
     Message* head;
     Message* tail;
     pthread_mutex_t queueLock;
     pthread_cond_t hasMessages;
 } MessageQueue;
 
-typedef struct {
+typedef struct ClientThreadArgs {
     ServerState* server;
     bool slotIndex;
 } ClientThreadArgs;
 
-typedef struct {
+struct ServerState {
     int serverSocketFD;
     int activeClientCount;
     bool isRunning;
@@ -43,12 +46,12 @@ typedef struct {
     ClientInfo clients[MAX_CLIENTS];
     pthread_mutex_t clientsLock;
     MessageQueue broadcastQueue;
-} ServerState;
+};
 
-typedef struct {
+struct Message {
     Envelope envelope;
     struct Message* next;
-} Message;
+};
 
 // Server actual prototypes
 int startupServer(ServerState* server, int port);
