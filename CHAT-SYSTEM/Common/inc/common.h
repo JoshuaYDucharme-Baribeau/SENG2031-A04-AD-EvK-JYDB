@@ -87,8 +87,6 @@ void getPrettyIP(const char* sourceIP, char* prettyIP, size_t prettyIPSize);
 
 //prototypes for user interface and ncurses
 
-void displayMessage(PrettyMessage* prettyMessage);
-
 
 WINDOW* create_newwin(int height, int width, int starty, int startx);
 

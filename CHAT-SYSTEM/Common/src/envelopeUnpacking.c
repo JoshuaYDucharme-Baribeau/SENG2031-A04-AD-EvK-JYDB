@@ -315,27 +315,36 @@ int determineSplitMessage(char* rawMessage)
     return ixSplit;
 }
 
-
-//copies an IP address into a buffer for a pretty version padded bby zeroes
+/* 
+ * FUNCTION:    getPrettyIP
+ * DESCRIPTION: copies an IP address into a buffer for a pretty version padded bby zeroes
+ * 
+ * PARAMETERS:  const char* sourceIP - source from which to extract the IP address octets
+ *              const char* prettyIP - buffer in which to store the IP address in pretty XXX.XXX.XXX.XXX format
+ *
+ * 
+ * RETURNS:     nothing 
+ */
 void getPrettyIP(const char* sourceIP, char* prettyIP, size_t prettyIPSize)
 {
-    //turn the IP to the required format
     int octetA = 0;
     int octetB = 0;
     int octetC = 0;
     int octetD = 0;
-
+    
     if (prettyIP == NULL || prettyIPSize == 0)
     {
         return;
     }
-
+    
     prettyIP[0] = '\0';
-
+    
     if(sourceIP != NULL)
     {
+        //extract the ints and validate
         if(sscanf(sourceIP, "%d.%d.%d.%d", &octetA, &octetB, &octetC, &octetD) == 4 )
         {
+            //if invalid ip, set it to zeros so the message can still be displayed but the ip invalid
             if (octetA < 0 || octetA > 255 ||
                 octetB < 0 || octetB > 255 ||
                 octetC < 0 || octetC > 255 ||

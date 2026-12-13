@@ -166,6 +166,14 @@ int connect_to_server(ClientState* state)
     return 1;
 }
 
+
+/*
+- FUNCTION:    get_client_ip
+- DESCRIPTION: finds and stores the client IP.
+- PARAMETERS:  int socket_fd - socket info to check
+                char* client_ip - theptr to store the ip addr in
+- RETURNS:     int - 0 for error
+ */
 static int get_client_ip(int socket_fd, char* client_ip)
 {
     struct sockaddr_in local_address;
@@ -179,6 +187,14 @@ static int get_client_ip(int socket_fd, char* client_ip)
     return inet_ntop(AF_INET, &local_address.sin_addr, client_ip, IP_ADDRESS_LENGTH) != NULL;
 }
 
+/*
+- FUNCTION:     send_packet
+- DESCRIPTION:  sends a packet of data to the socket.
+- PARAMETERS:   int socket_fd - socket info 
+                const void* data - the data to send
+                size_t data_length - the length of the data to send
+- RETURNS:      int - 0 for error 1 for successful send
+ */
 static int send_packet(int socket_fd, const void* data, size_t data_length)
 {
     const char* bytes = data;
@@ -207,6 +223,14 @@ static int send_packet(int socket_fd, const void* data, size_t data_length)
     return 1;
 }
 
+/*
+- FUNCTION:     recv_packet
+- DESCRIPTION:  function for receiving a packet of data from the socket.
+- PARAMETERS:   int socket_fd - socket info 
+                void* buffer - buffer to store the data
+                size_t data_length - the length of the data to send
+- RETURNS:      int - 0 for error 1 for successful send
+ */
 static int recv_packet(int socket_fd, void* buffer, size_t data_length)
 {
     char* bytes = (char*)buffer;
@@ -236,6 +260,14 @@ static int recv_packet(int socket_fd, void* buffer, size_t data_length)
     return 1;
 }
 
+
+/*
+- FUNCTION:     render_pretty_message
+- DESCRIPTION:  function to render a received message to the UI.
+- PARAMETERS:   ClientState state - state of the client at the time 
+                const PrettyMessage* pretty - ptr to the pretty message struct with the information to display
+- RETURNS:      nothing
+ */
 static void render_pretty_message(ClientState* state, const PrettyMessage* pretty)
 {
     char formatted_line[UI_CHAT_BUFFER];
@@ -294,6 +326,15 @@ static void render_pretty_message(ClientState* state, const PrettyMessage* prett
     pthread_mutex_unlock(&state->uiLock);
 }
 
+/*
+- FUNCTION:     teardown_client
+- DESCRIPTION:  function for shutting down the client.
+- PARAMETERS:   ClientState state - state of the client at the time 
+                WINDOW* chat_window - the chat window to destroy
+                WINDOW* msgbox_window - the msgbox window to destroy
+                int* curses_active - ptr to the number of active curses windows
+- RETURNS:      nothing
+ */
 static void teardown_client(ClientState* state, WINDOW* chat_window, WINDOW* msgbox_window, int* curses_active)
 {
     if (state == NULL)
