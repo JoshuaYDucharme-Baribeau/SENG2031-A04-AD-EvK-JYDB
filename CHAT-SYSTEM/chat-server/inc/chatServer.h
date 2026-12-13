@@ -13,7 +13,11 @@
 //#include <pthread.h>
 #include <stdbool.h>
 #include "../../Common/inc/common.h"
-
+typedef struct ClientInfo;
+typedef struct MessageQueue;
+typedef struct ClientThreadArgs;
+typedef struct ServerState;
+typedef struct Message;
 
 typedef struct {
     int socketFD;
