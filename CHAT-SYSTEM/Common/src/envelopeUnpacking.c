@@ -1,4 +1,12 @@
-
+/*
+ * FILE         : envelopeUnpacking.c
+ * PROJECT      : Can We Talk, SENG2031 A04
+ * PROGRAMMERS  : A Deland, J Ducharme-Baribeau, E vanKooy
+ * FIRST VERSION: 03/12/2026
+ * DESCRIPTION  : supporting functions for packing and unpacking envelopes
+ * 
+ * 
+ */
 
 #include <time.h>
 #include <string.h>
@@ -153,7 +161,7 @@ int reassembleEnvelopeChunks(Envelope envelopes[],
         memcpy(rawMessage + outputLength, envelope->rawMessage, chunkLength);
         //move the outputLength destination along by the size of the chunk
         outputLength += chunkLength;
-        //terminate the rrawmessage in case this is the last envelope of the array
+        //terminate the rawmessage in case this is the last envelope of the array
         rawMessage[outputLength] = '\0';
     }
 

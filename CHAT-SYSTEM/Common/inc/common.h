@@ -5,7 +5,7 @@
 *   Alyx Deland, Josh Ducharme-Baribeau, Erik Vankooy
 * First Version: 03/12/2026
 * Description  :
-*   Contains common prototypes and structs.
+*   Contains common prototypes, definitions and structs.
 */
 #ifndef COMMON_H
 #define COMMON_H
