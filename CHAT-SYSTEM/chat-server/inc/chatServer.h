@@ -10,33 +10,37 @@
 #ifndef CHAT_SERVER_H
 #define CHAT_SERVER_H
 
-//#include <pthread.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include "../../Common/inc/common.h"
 
+#define EXIT_COMMAND ">>bye<<"
 
-typedef struct ClientInfo{
+typedef struct ClientInfo ClientInfo;
+typedef struct Message Message;
+typedef struct MessageQueue MessageQueue;
+typedef struct ClientThreadArgs ClientThreadArgs;
+typedef struct ServerState ServerState;
+
+struct ClientInfo {
     int socketFD;
     char userID[MAX_USER_NAME];
     char ipAddress[IP_ADDRESS_LENGTH];
     pthread_t threadID;
     bool isActive;
-} ClientInfo;
+};
 
-typedef struct Message Message;
-typedef struct ServerState ServerState;
+struct Message {
+    Envelope envelope;
+    Message* next;
+};
 
-typedef struct MessageQueue{
+struct MessageQueue {
     Message* head;
     Message* tail;
     pthread_mutex_t queueLock;
     pthread_cond_t hasMessages;
-} MessageQueue;
-
-typedef struct ClientThreadArgs {
-    ServerState* server;
-    bool slotIndex;
-} ClientThreadArgs;
+};
 
 struct ServerState {
     int serverSocketFD;
@@ -48,9 +52,9 @@ struct ServerState {
     MessageQueue broadcastQueue;
 };
 
-struct Message {
-    Envelope envelope;
-    struct Message* next;
+struct ClientThreadArgs {
+    ServerState* server;
+    int slotIndex;
 };
 
 // Server actual prototypes
@@ -61,14 +65,18 @@ void killServer(ServerState* server);
 // Client management prototypes
 int addNewClient(ServerState* server, int clientFD, const char* ipAddress);
 void killClient(ServerState* server, int slotIndex);
+void handleNewClient(ServerState* server);
+void handleClientInput(ServerState* server, int slotIndex);
 void broadcastMessages(ServerState* server);
-// void clientThread();
-// void broadcastThread();
+
+// Thread prototypes
+void* clientThread(void* arg);
+void* broadcastThread(void* arg);
 
 // Queue prototypes
 void makeQueue(MessageQueue* queue);
 void queueMessage(MessageQueue* queue, const Envelope* envelope);
-void deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server);
+int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server);
 void killQueue(MessageQueue* queue);
 
 // Envelope prototypes
