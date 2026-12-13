@@ -27,18 +27,15 @@ static ServerState* serverRef = NULL;
 static void handleSignal(int sigNum) {
     (void)sigNum;
     if (serverRef != NULL) {
-        serverRef->isRunning = 0;
-        if (serverRef->serverSocketFD >= 0) {
-            close(serverRef->serverSocketFD);
-            serverRef->serverSocketFD = -1;
-        }
+        serverRef->isRunning = false;
     }
 }
 
 int main(int argc, char* argv[]) {
     int port = DEFAULT_PORT;
     ServerState server;
-
+    
+    // If bad or extra args, show usage then bail
     if (argc == 2) {
         port = atoi(argv[1]);
         if (port <= 1023 || port > 65535) {
@@ -54,16 +51,13 @@ int main(int argc, char* argv[]) {
     sa.sa_handler = handleSignal;
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
-    sa.sa_restorer = NULL;
-    
     sigaction(SIGHUP, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);
     signal(SIGPIPE, SIG_IGN);
 
-    if (startupServer(&server, port) != 0) {
-        return EXIT_FAILURE;
-    }
+    // Boot server, run until shutdown, then clean and die
+    if (startupServer(&server, port) != 0) return EXIT_FAILURE;
 
     serverRef = &server;
     runningServer(&server);

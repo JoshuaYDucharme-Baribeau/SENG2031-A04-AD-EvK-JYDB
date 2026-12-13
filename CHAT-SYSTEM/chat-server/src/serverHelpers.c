@@ -113,12 +113,14 @@ void runningServer(ServerState* server) {
 
     if (server == NULL) return;
 
+    // Spin up broadcaster, die if it fails
     if (pthread_create(&broadcastTID, NULL, broadcastThread, server) != 0) {
         perror("pthread_create (broadcastThread)");
         server->isRunning = false;
         return;
     }
 
+    // Running loop
     while (server->isRunning) {
         struct sockaddr_in clientAddr;
         socklen_t addrlen = sizeof(clientAddr);
@@ -126,6 +128,7 @@ void runningServer(ServerState* server) {
 
         for (int i = 0; i < IP_ADDRESS_LENGTH; i++) clientIP[i] = '\0';
 
+        // Block on accept, break on shutdown, retry on interrupt.
         int clientFD = accept(server->serverSocketFD, (struct sockaddr*)&clientAddr, &addrlen);
         if (clientFD < 0) {
             if (!server->isRunning || errno == EBADF || errno == EINVAL) break;
@@ -133,17 +136,20 @@ void runningServer(ServerState* server) {
             else continue;
         }
 
+        // Convert ip to string, fallback to 0's on fail
         if (inet_ntop(AF_INET, &clientAddr.sin_addr, clientIP, IP_ADDRESS_LENGTH) == NULL) {
             strncpy(clientIP, "0.0.0.0", IP_ADDRESS_LENGTH - 1);
             clientIP[IP_ADDRESS_LENGTH - 1] = '\0';
         }
 
+        // Reject client if full
         int slotIndex = addNewClient(server, clientFD, clientIP);
         if (slotIndex < 0) {
             close(clientFD);
             continue;
         }
 
+        // Drop client if no memory
         ClientThreadArgs* args = (ClientThreadArgs*)malloc(sizeof(ClientThreadArgs));
         if (args == NULL) {
             killClient(server, slotIndex);
@@ -153,6 +159,7 @@ void runningServer(ServerState* server) {
         args->server = server;
         args->slotIndex = slotIndex;
 
+        // Reject if threading fails
         pthread_t clientTID;
         if (pthread_create(&clientTID, NULL, clientThread, args) != 0) {
             free(args);
@@ -160,18 +167,17 @@ void runningServer(ServerState* server) {
             continue;
         }
 
+        // Save thread ID in lock then detach so OS cleans up
         pthread_mutex_lock(&server->clientsLock);
         server->clients[slotIndex].threadID = clientTID;
         pthread_mutex_unlock(&server->clientsLock);
-
         pthread_detach(clientTID);
     }
 
-    // Wake broadcastThread so it can exit cleanly
+    // Wake broadcastThread so it can join cleanly
     pthread_mutex_lock(&server->broadcastQueue.queueLock);
     pthread_cond_broadcast(&server->broadcastQueue.hasMessages);
     pthread_mutex_unlock(&server->broadcastQueue.queueLock);
-
     pthread_join(broadcastTID, NULL);
 }
 
@@ -265,6 +271,7 @@ void killClient(ServerState* server, int slotIndex) {
 
         server->activeClientCount--;
 
+        // Close listener and shutdown if that was the last client
         if (server->hadFirstClient && server->activeClientCount <= 0) {
             server->isRunning = false;
             if (server->serverSocketFD >= 0) {
@@ -277,42 +284,11 @@ void killClient(ServerState* server, int slotIndex) {
 }
 
 /*
-* Function   : handleNewClient
-* Desctiption:
-*   Accepts an incoming connection and adds it to ServerState.
-* Parameters :
-*   ServerState* server - Pointer to master server state.
-* Returns    : 
-*   void - End if server dead or client has no file descriptor.
-*/
-void handleNewClient(ServerState* server) {
-    struct sockaddr_in clientAddr;
-    socklen_t addrlen = sizeof(clientAddr);
-    char clientIP[IP_ADDRESS_LENGTH];
-
-    if (server == NULL) return;
-
-    int clientFD = accept(server->serverSocketFD, (struct sockaddr*)&clientAddr, &addrlen);
-    if (clientFD < 0) return;
-
-    if (inet_ntop(AF_INET, &clientAddr, clientIP, sizeof(clientIP)) == NULL) {
-        strncpy(clientIP, "0.0.0.0", sizeof(clientIP) - 1);
-        clientIP[sizeof(clientIP) - 1] = '\0';
-    }
-
-    if (addNewClient(server, clientFD, clientIP) < 0) {
-        close(clientFD);
-    }
-}
-
-
-
-/*
 * Function   : clientThread
 * Desctiption:
 *   Reads Envelopes, handles >>bye<<, sends stamped Envelopes.
 * Parameters :
-*   void* arg - .
+*   void* arg - Heap ClientThreadArgs pointer.
 * Returns    : 
 *   NULL.
 */
@@ -345,28 +321,33 @@ void* clientThread(void* arg) {
         incoming.chunkIndex = 0;
         incoming.chunkCount = 0;
         
+        // Break on eof or socket error
         if (!recvEnvelope(clientFD, &incoming)) break;
 
         incoming.senderName[MAX_USER_NAME - 1] = '\0';
         incoming.rawMessage[MAX_MSG_INPUT - 1] = '\0';
 
+        // Update userID if name is there
         if (incoming.senderName[0] != '\0') {
             pthread_mutex_lock(&server->clientsLock);
             strncpy(server->clients[slotIndex].userID, incoming.senderName, MAX_USER_NAME - 1);
-            server->clients[slotIndex].userID[MAX_USER_NAME - 1];
+            server->clients[slotIndex].userID[MAX_USER_NAME - 1] = '\0';
             pthread_mutex_unlock(&server->clientsLock);
         }
 
+        // Disconnect without broadcasting if exit command
         if (strcmp(incoming.rawMessage, EXIT_COMMAND) == 0) break;
 
         if (incoming.rawMessage[0] == '\0' && incoming.messageId == 0) continue;
 
+        // Stamp client IP then push to queue
         strncpy(incoming.senderIP, clientIP, IP_ADDRESS_LENGTH - 1);
         incoming.senderIP[IP_ADDRESS_LENGTH - 1] = '\0';
 
         queueMessage(&server->broadcastQueue, &incoming);
     }
 
+    // Kill client when done, or on break
     killClient(server, slotIndex);
     return NULL;
 }
@@ -374,7 +355,7 @@ void* clientThread(void* arg) {
 /*
 * Function   : broadcastThread
 * Desctiption:
-*   .
+*   Dedicated thread for broadcasting.
 * Parameters :
 *   void* arg - Pointer to master server state.
 * Returns    : 

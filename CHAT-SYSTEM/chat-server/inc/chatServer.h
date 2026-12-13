@@ -65,9 +65,6 @@ void killServer(ServerState* server);
 // Client management prototypes
 int addNewClient(ServerState* server, int clientFD, const char* ipAddress);
 void killClient(ServerState* server, int slotIndex);
-void handleNewClient(ServerState* server);
-void handleClientInput(ServerState* server, int slotIndex);
-void broadcastMessages(ServerState* server);
 
 // Thread prototypes
 void* clientThread(void* arg);
