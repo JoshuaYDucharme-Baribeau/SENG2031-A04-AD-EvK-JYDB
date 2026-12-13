@@ -37,7 +37,7 @@ static void handleSignal(int sigNum) {
 
 int main(int argc, char* argv[]) {
     int port = DEFAULT_PORT;
-    ServerState server = {0};
+    ServerState server;
 
     if (argc == 2) {
         port = atoi(argv[1]);
@@ -50,10 +50,12 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    struct sigaction sa = {0};
+    struct sigaction sa;
     sa.sa_handler = handleSignal;
     sigemptyset(&sa.sa_mask);
     sa.sa_flags = 0;
+    sa.sa_restorer = NULL;
+    
     sigaction(SIGHUP, &sa, NULL);
     sigaction(SIGINT, &sa, NULL);
     sigaction(SIGTERM, &sa, NULL);

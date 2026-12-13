@@ -13,7 +13,6 @@
 #include <string.h>
 #include <unistd.h>
 #include <errno.h>
-#include <sys/select.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
@@ -31,13 +30,12 @@
 *   int - 0 on success, -1 on failure.
 */
 int startupServer(ServerState* server, int port) {
-    struct sockaddr_in serverAddr = {0};
+    struct sockaddr_in serverAddr;
     int optVal = 1;
     errno = 0;
 
     if (server == NULL) return -1;
 
-    *server = (ServerState){0};
     server->serverSocketFD = -1;
     server->activeClientCount = 0;
     server->isRunning = true;
@@ -46,6 +44,19 @@ int startupServer(ServerState* server, int port) {
     for (int i = 0; i < MAX_CLIENTS; i++) {
         server->clients[i].socketFD = -1;
         server->clients[i].isActive = false;
+        server->clients[i].threadID = (pthread_t)0;
+
+        for (int j = 0; j < MAX_USER_NAME; j++) {
+            server->clients[i].userID[j] = '\0';
+        }
+        for (int j = 0; j < IP_ADDRESS_LENGTH; j++) {
+            server->clients[i].ipAddress[j] = '\0';
+        }
+    }
+
+    if (pthread_mutex_init(&server->clientsLock, NULL) != 0) {
+        perror("pthread_mutex_init (clientsLock)");
+        return -1;
     }
 
     makeQueue(&server->broadcastQueue);
@@ -53,6 +64,8 @@ int startupServer(ServerState* server, int port) {
     server->serverSocketFD = socket(AF_INET, SOCK_STREAM, 0);
     if (server->serverSocketFD < 0) {
         perror("socket");
+        pthread_mutex_destroy(&server->clientsLock);
+        killQueue(&server->broadcastQueue);
         return -1;
     }
 
@@ -61,11 +74,16 @@ int startupServer(ServerState* server, int port) {
     serverAddr.sin_family = AF_INET;
     serverAddr.sin_addr.s_addr = htonl(INADDR_ANY);
     serverAddr.sin_port = htons((uint16_t)port);
+    for (int i = 0; i < (int)sizeof(serverAddr.sin_zero); i++) {
+        serverAddr.sin_zero[i] = 0;
+    }
 
     if (bind(server->serverSocketFD, (struct sockaddr*)&serverAddr, sizeof(serverAddr)) < 0) {
         perror("bind");
         close(server->serverSocketFD);
         server->serverSocketFD = -1;
+        pthread_mutex_destroy(&server->clientsLock);
+        killQueue(&server->broadcastQueue);
         return -1;
     }
 
@@ -73,6 +91,8 @@ int startupServer(ServerState* server, int port) {
         perror("listen");
         close(server->serverSocketFD);
         server->serverSocketFD = -1;
+        pthread_mutex_destroy(&server->clientsLock);
+        killQueue(&server->broadcastQueue);
         return -1;
     }
 
@@ -236,9 +256,9 @@ void killClient(ServerState* server, int slotIndex) {
 *   void - End if server dead or client has no file descriptor.
 */
 void handleNewClient(ServerState* server) {
-    struct sockaddr_in clientAddr = {0};
+    struct sockaddr_in clientAddr;
     socklen_t addrlen = sizeof(clientAddr);
-    char clientIP[IP_ADDRESS_LENGTH] = {0};
+    char clientIP[IP_ADDRESS_LENGTH];
 
     if (server == NULL) return;
 
@@ -247,6 +267,7 @@ void handleNewClient(ServerState* server) {
 
     if (inet_ntop(AF_INET, &clientAddr, clientIP, sizeof(clientIP)) == NULL) {
         strncpy(clientIP, "0.0.0.0", sizeof(clientIP) - 1);
+        clientIP[sizeof(clientIP) - 1] = '\0';
     }
 
     if (addNewClient(server, clientFD, clientIP) < 0) {
@@ -266,10 +287,17 @@ void handleNewClient(ServerState* server) {
 *          exit command recieved.
 */
 void handleClientInput(ServerState* server, int slotIndex) {
-    Envelope incoming = {0};
+    Envelope incoming;
     int clientFD;
 
     if (server == NULL || slotIndex < 0 || slotIndex >= MAX_CLIENTS) return;
+
+    incoming.senderIP[0] = '\0';
+    incoming.senderName[0] = '\0';
+    incoming.rawMessage[0] = '\0';
+    incoming.messageId = 0;
+    incoming.chunkIndex = 0;
+    incoming.chunkCount = 0;
 
     clientFD = server->clients[slotIndex].socketFD;
     if (!recvEnvelope(clientFD, &incoming)) {
@@ -309,8 +337,14 @@ void handleClientInput(ServerState* server, int slotIndex) {
 * Returns    : None.
 */
 void broadcastMessages(ServerState* server) {
-    Envelope leaving = {0};
-
+    Envelope leaving;
+    leaving.senderIP[0] = '\0';
+    leaving.senderName[0] = '\0';
+    leaving.rawMessage[0] = '\0';
+    leaving.messageId = 0;
+    leaving.chunkIndex = 0;
+    leaving.chunkCount = 0;
+    
     while (deleteMessage(&server->broadcastQueue, &leaving, server)) {
         for (int i = 0; i < MAX_CLIENTS; i++) {
             if (server->clients[i].isActive && server->clients[i].socketFD >= 0) {
@@ -318,6 +352,40 @@ void broadcastMessages(ServerState* server) {
             }
         }
     }
+}
+
+/*
+* Function   : clientThread
+* Desctiption:
+*   .
+* Parameters :
+*   void* arg - .
+* Returns    : 
+*   void* - .
+*/
+void* clientThread(void* arg) {
+    ClientThreadArgs* args = (ClientThreadArgs*)arg;
+    ServerState* server = args->server;
+    int slotIndex = args->slotIndex;
+    free(args);
+
+    int clientFD;
+    char clientIP[IP_ADDRESS_LENGTH];
+
+    pthread_mutex_lock(&server->clients[slotIndex].socketFD);
+}
+
+/*
+* Function   : broadcastThread
+* Desctiption:
+*   .
+* Parameters :
+*   void* arg - .
+* Returns    : 
+*   void* - .
+*/
+void* broadcastThread(void* arg) {
+
 }
 
 /*
