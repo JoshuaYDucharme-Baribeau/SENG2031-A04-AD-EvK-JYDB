@@ -36,7 +36,7 @@
 //UI AND NCURSES DEFINITIONS
 #define MAX_OUTPUT_LINES_DISPLAYED 10
 #define MAX_OUTPUT_CHARS_DISPLAYED 78
-#define UI_CHAT_BUFFER 8192
+#define UI_CHAT_BUFFER 81
 
 
 
@@ -82,6 +82,8 @@ PrettyMessage buildPrettyMessage(Envelope* envelope,
                                  char* receiptTime,
                                  char* thisClientIP,
                                  char* thisClientName);
+
+void getPrettyIP(const char* sourceIP, char* prettyIP, size_t prettyIPSize);
 
 //prototypes for user interface and ncurses
 

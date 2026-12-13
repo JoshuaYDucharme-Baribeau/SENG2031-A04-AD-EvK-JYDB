@@ -201,8 +201,7 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
     {
         //empty the prettyMessage 
         memset(&prettyMessage, 0, sizeof(PrettyMessage));
-        //display an error for debugging
-        
+
         //check for error upon returning an empty prettyMessage
         return prettyMessage;
     }
@@ -215,12 +214,20 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
         prettyMessage.receiptTime[sizeof(prettyMessage.receiptTime) - 1] = '\0';
     }
     
-    //determine the the IP, Name and directionto display and put it in the prettyMessage struct
-    //if the senderIP is the same as thisClientIP, building an outgoing message
-    if(strcmp(envelope->senderIP, thisClientIP) == 0)
+    //get pretty versions of the IP of the client and the sender
+    char prettyClientIP[IP_ADDRESS_LENGTH];
+    char prettySenderIP[IP_ADDRESS_LENGTH];
+
+    getPrettyIP(thisClientIP, prettyClientIP, sizeof(prettyClientIP));
+    getPrettyIP(prettyMessage.displayIP, prettySenderIP, sizeof(prettySenderIP));
+
+
+    //determine the the IP, Name and direction to display and put it in the prettyMessage struct
+    //if the senderName is the same as thisClientName, building an outgoing message
+    if(strcmp(envelope->senderName, thisClientName) == 0)
     {
         //set the pretty message to display thisClientIP and name and the direction as outgoing
-        strncpy(prettyMessage.displayIP, thisClientIP, sizeof(prettyMessage.displayIP) - 1);
+        strncpy(prettyMessage.displayIP, prettyClientIP, sizeof(prettyMessage.displayIP) - 1);
         strncpy(prettyMessage.displayName, thisClientName, sizeof(prettyMessage.displayName) - 1);
         strncpy(prettyMessage.direction, ">>", sizeof(prettyMessage.direction));
     }
@@ -228,7 +235,7 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
     else
     {
         //set the pretty message to display the sender's IP and name
-        strncpy(prettyMessage.displayIP, envelope->senderIP, sizeof(prettyMessage.displayIP) - 1);
+        strncpy(prettyMessage.displayIP, prettySenderIP, sizeof(prettyMessage.displayIP) - 1);
         strncpy(prettyMessage.displayName, envelope->senderName, sizeof(prettyMessage.displayName) - 1);
         strncpy(prettyMessage.direction, "<<", sizeof(prettyMessage.direction));
     }
@@ -260,12 +267,7 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
         prettyMessage.messageLine2[0] = '\0'; // no second line
     }
 
-    // //get the current time for the timestamp
-    // time_t now = time(NULL);
-    // struct tm *time_received = localtime(&now);
-    // strftime(prettyMessage.receiptTime, sizeof(prettyMessage.receiptTime), "%H:%M:%S", time_received);
-
-    //NOTE FOR THE CALLER: when building an inncoming pretty message, send some sort of signal to the sender that the message was received and the time it was received so that the sender can display it in their chat window
+    //since messages are broadcast to everyone, the sender will receive its own message and display it as outgoing
     return prettyMessage;
 }
 
@@ -309,4 +311,45 @@ int determineSplitMessage(char* rawMessage)
     }
 
     return ixSplit;
+}
+
+
+//copies an IP address into a buffer for a pretty version padded bby zeroes
+void getPrettyIP(const char* sourceIP, char* prettyIP, size_t prettyIPSize)
+{
+    //turn the IP to the required format
+    int octetA = 0;
+    int octetB = 0;
+    int octetC = 0;
+    int octetD = 0;
+
+    if (prettyIP == NULL || prettyIPSize == 0)
+    {
+        return;
+    }
+
+    prettyIP[0] = '\0';
+
+    if(sourceIP != NULL)
+    {
+        if(sscanf(sourceIP, "%d.%d.%d.%d", &octetA, &octetB, &octetC, &octetD) == 4 )
+        {
+            if (octetA < 0 || octetA > 255 ||
+                octetB < 0 || octetB > 255 ||
+                octetC < 0 || octetC > 255 ||
+                octetD < 0 || octetD > 255
+            )
+            {
+                octetA = 0;
+                octetB = 0;
+                octetC = 0;
+                octetD = 0;
+            }
+        }
+    }
+
+    //pad with 0's to three chars and (allows IPs to print as xxx.xxx.xxx.xxx)
+    snprintf(prettyIP, prettyIPSize, "%03d.%03d.%03d.%03d", octetA, octetB, octetC, octetD);
+
+    return;
 }
