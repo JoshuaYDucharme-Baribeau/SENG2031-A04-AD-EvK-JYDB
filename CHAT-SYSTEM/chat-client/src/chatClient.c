@@ -475,6 +475,10 @@ int main(int argc, char* argv[])
     client.socketID = -1;
     client.isConnected = false;
 
+    //threading variables
+    pthread_t threadId; 
+
+
     if (!parse_args(argc, argv, client.userID, client.serverHost))
     {
         print_usage(argv[0]);
@@ -497,6 +501,16 @@ int main(int argc, char* argv[])
 
     strncpy(client.clientIP, client_ip, IP_ADDRESS_LENGTH - 1);
     client.clientIP[IP_ADDRESS_LENGTH - 1] = '\0';
+
+
+    //start the receiver thread
+    if(pthread_create(&threadId, NULL, receive_thread_func, &client) != 0)
+    {
+        perror("Error starting the receeiver thread");
+        close(client.socketID);
+        return 1;
+    }
+
 
     //initialize the UI
 
@@ -580,5 +594,6 @@ int main(int argc, char* argv[])
 
     // quick cleanup for now until the full UI loop is wired in
     disconnect_from_server(&client);
+    
     return 0;
 }
