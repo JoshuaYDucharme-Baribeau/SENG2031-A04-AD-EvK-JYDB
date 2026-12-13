@@ -86,7 +86,7 @@ int startupServer(ServerState* server, int port) {
 * Parameters :
 *   ServerState* server - Pointer to master server state.
 * Returns    : 
-*   void - End if server null.
+*   void - End if server dead.
 */
 void runningServer(ServerState* server) {
     fd_set readFDs;
@@ -120,14 +120,14 @@ void runningServer(ServerState* server) {
         }
         
         if (server->serverSocketFD >= 0 && FD_ISSET(server->serverSocketFD, &readFDs)) {
-            // handleNewClient(server);
+            handleNewClient(server);
         }
 
         for (int i = 0; i < MAX_CLIENTS; i++) {
             if (server->clients[i].isActive &&
                 server->clients[i].socketFD >= 0 &&
                 FD_ISSET(server->serverSocketFD, &readFDs)) {
-                // handleClientInput(server);
+                handleClientInput(server, i);
             }
         }
         broadcastMessages(server);
@@ -141,7 +141,7 @@ void runningServer(ServerState* server) {
 * Parameters :
 *   ServerState* server - Pointer to master server state.
 * Returns    : 
-*   void - End if server null.
+*   void - End if server dead.
 */
 void killServer(ServerState* server) {
     if (server == NULL) return;
@@ -200,7 +200,7 @@ int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
 *   ServerState* server - Pointer to master server state.
 *   int slotIndex       - Index of client to kill.
 * Returns    : 
-*   void - End if server null, or slotIndex < 0/>= MAX_CLIENTS.
+*   void - End if server dead or index OOR.
 */
 void killClient(ServerState* server, int slotIndex) {
     if (server == NULL || slotIndex < 0 || slotIndex >= MAX_CLIENTS) return;
@@ -227,6 +227,80 @@ void killClient(ServerState* server, int slotIndex) {
 }
 
 /*
+* Function   : handleNewClient
+* Desctiption:
+*   Accepts an incoming connection and adds it to ServerState.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+* Returns    : 
+*   void - End if server dead or client has no file descriptor.
+*/
+void handleNewClient(ServerState* server) {
+    struct sockaddr_in clientAddr = {0};
+    socklen_t addrlen = sizeof(clientAddr);
+    char clientIP[IP_ADDRESS_LENGTH] = {0};
+
+    if (server == NULL) return;
+
+    int clientFD = accept(server->serverSocketFD, (struct sockaddr*)&clientAddr, &addrlen);
+    if (clientFD < 0) return;
+
+    if (inet_ntop(AF_INET, &clientAddr, clientIP, sizeof(clientIP)) == NULL) {
+        strncpy (clientIP, "0.0.0.0", sizeof(clientIP) - 1);
+    }
+
+    if (addNewClient(server, clientFD, clientIP) < 0) {
+        close(clientFD);
+    }
+}
+
+/*
+* Function   : handleClientInput
+* Desctiption:
+*   Reads and Envelope from a client socket, handles >>bye<<, and queues broadcasts.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+*   int slotIndex       - Index of client with data ready.
+* Returns    : 
+*   void - End if server dead, index OOR, recvEnvelope fails, empty message, or
+*          exit command recieved.
+*/
+void handleClientInput(ServerState* server, int slotIndex) {
+    Envelope incoming = {0};
+    int clientFD;
+
+    if (server == NULL || slotIndex < 0 || slotIndex >= MAX_CLIENTS) return;
+
+    clientFD = server->clients[slotIndex].socketFD;
+    if (!recvEnvelope(clientFD, &incoming)) {
+        killClient(clientFD, slotIndex);
+        return;
+    }
+
+    incoming.senderName[MAX_USER_NAME - 1] = '\0';
+    incoming.rawMessage[MAX_MSG_INPUT - 1] = '\0';
+
+    if (incoming.senderName[0] != '\0') {
+        strncpy(server->clients[slotIndex].userID, incoming.senderName, MAX_USER_NAME -1);
+        server->clients[slotIndex].userID[MAX_USER_NAME - 1] = '\0';
+    }
+
+    if (strcmp(incoming.rawMessage, EXIT_COMMAND) == 0) {
+        killClient(server, slotIndex);
+        return;
+    }
+
+    if (incoming.rawMessage[0] == '\0' && incoming.messageId == 0) {
+        return;
+    }
+
+    strncpy(incoming.senderIP, server->clients[slotIndex].ipAddress, IP_ADDRESS_LENGTH - 1);
+    incoming.senderIP[IP_ADDRESS_LENGTH - 1] = '\0';
+
+    queueMessage(&server->broadcastQueue, &incoming);
+}
+
+/*
 * Function   : broadcastMessages
 * Desctiption:
 *   Broadcasts queued messages to active clients.
@@ -235,7 +309,7 @@ void killClient(ServerState* server, int slotIndex) {
 * Returns    : None.
 */
 void broadcastMessages(ServerState* server) {
-    Envelope leaving;
+    Envelope leaving = {0};
 
     while (deleteMessage(&server->broadcastQueue, &leaving, server)) {
         for (int i = 0; i < MAX_CLIENTS; i++) {
@@ -253,7 +327,7 @@ void broadcastMessages(ServerState* server) {
 * Parameters :
 *   MessageQueue* queue - Pointer to MessageQueue.
 * Returns    : 
-*   void - End if queue dead.
+*   void - End if queue not there.
 */
 void makeQueue(MessageQueue* queue) {
     if (queue == NULL) return;
@@ -272,7 +346,7 @@ void makeQueue(MessageQueue* queue) {
 *   MessageQueue* queue       - Pointer to MessageQueue.
 *   const Envelope* envelope  - Envelope to enqueue.
 * Returns    : 
-*   void - End if queue, envelope, or node dead.
+*   void - End if queue or envelope not there, or malloc fail.
 */
 void queueMessage(MessageQueue* queue, const Envelope* envelope) {
     if (queue == NULL || envelope == NULL) return;
@@ -324,7 +398,7 @@ int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* se
 * Parameters :
 *   MessageQueue* queue - Pointer to MessageQueue.
 * Returns    : 
-*   void - End if nothing to kill.
+*   void - End if queue not there.
 */
 void killQueue(MessageQueue* queue) {
     if (queue == NULL) return;

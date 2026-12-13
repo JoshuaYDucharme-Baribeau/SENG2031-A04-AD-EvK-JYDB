@@ -13,6 +13,9 @@
 //#include <pthread.h>
 #include <stdbool.h>
 #include "../../Common/inc/common.h"
+
+#define EXIT_COMMAND ">>bye<<"
+
 typedef struct ClientInfo;
 typedef struct MessageQueue;
 typedef struct ClientThreadArgs;
@@ -62,6 +65,8 @@ void killServer(ServerState* server);
 // Client management prototypes
 int addNewClient(ServerState* server, int clientFD, const char* ipAddress);
 void killClient(ServerState* server, int slotIndex);
+void handleNewClient(ServerState* server);
+void handleClientInput(ServerState* server, int slotIndex);
 void broadcastMessages(ServerState* server);
 // void clientThread();
 // void broadcastThread();
