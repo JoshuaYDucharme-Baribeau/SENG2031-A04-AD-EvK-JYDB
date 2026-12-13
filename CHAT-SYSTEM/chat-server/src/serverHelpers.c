@@ -239,7 +239,7 @@ int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
             server->activeClientCount++;
             server->hadFirstClient = true;
             assignedSlot = i;
-            return i;
+            break;
         }
     }
     pthread_mutex_unlock(&server->clientsLock);
