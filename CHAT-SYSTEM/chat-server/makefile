@@ -1,7 +1,6 @@
 #makefile for chat-server
 CCompiler = gcc
 CFLAGS = -Wall -Wextra -I../Common/inc -Iinc
-LDLIBS = -lncurses
 
 SRC = src
 INC = inc
@@ -11,9 +10,9 @@ TARGETPROGRAM = ../chat-server/bin/chat-server
 
 
 #remember to add adtl src, header and obj files here as needed
-SOURCES = $(SRC)/chatServer.c ../Common/src/userInterface.c ../Common/src/envelopeUnpacking.c
+SOURCES = $(SRC)/chatServer.c $(SRC)/serverHelpers.c
 HEADERS = $(INC)/chatServer.h ../Common/inc/common.h
-OBJECTS = $(OBJ)/chatServer.o $(OBJ)/userInterface.o $(OBJ)/envelopeUnpacking.o
+OBJECTS = $(OBJ)/chatServer.o $(OBJ)/serverHelpers.o
 
 $(TARGETPROGRAM): $(OBJECTS)
 	@mkdir -p ../chat-server/bin
@@ -25,13 +24,8 @@ $(OBJ)/chatServer.o: $(SRC)/chatServer.c $(INC)/chatServer.h
 	@mkdir -p $(OBJ)
 	$(CCompiler) $(CFLAGS) -c $(SRC)/chatServer.c -o $(OBJ)/chatServer.o
 
-$(OBJ)/userInterface.o: ../Common/src/userInterface.c ../Common/inc/common.h
-	@mkdir -p $(OBJ)
-	$(CCompiler) $(CFLAGS) -c ../Common/src/userInterface.c -o $(OBJ)/userInterface.o
-
-$(OBJ)/envelopeUnpacking.o: ../Common/src/envelopeUnpacking.c ../Common/inc/common.h
-	@mkdir -p $(OBJ)
-	$(CCompiler) $(CFLAGS) -c ../Common/src/envelopeUnpacking.c -o $(OBJ)/envelopeUnpacking.o
+$(OBJ)/serverHelpers.o: $(SRC)/serverHelpers.c $(INC)/chatServer.h
+	$(CCompiler) $(CFLAGS) -c $(SRC)/serverHelpers.c -o $(OBJ)/serverHelpers.o
 
 clean:
 	rm -rf obj bin
