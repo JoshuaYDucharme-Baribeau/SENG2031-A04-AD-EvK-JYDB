@@ -305,89 +305,12 @@ void handleNewClient(ServerState* server) {
     }
 }
 
-/*
-* Function   : handleClientInput
-* Desctiption:
-*   Reads and Envelope from a client socket, handles >>bye<<, and queues broadcasts.
-* Parameters :
-*   ServerState* server - Pointer to master server state.
-*   int slotIndex       - Index of client with data ready.
-* Returns    : 
-*   void - End if server dead, index OOR, recvEnvelope fails, empty message, or
-*          exit command recieved.
-*/
-void handleClientInput(ServerState* server, int slotIndex) {
-    Envelope incoming;
-    int clientFD;
 
-    if (server == NULL || slotIndex < 0 || slotIndex >= MAX_CLIENTS) return;
-
-    incoming.senderIP[0] = '\0';
-    incoming.senderName[0] = '\0';
-    incoming.rawMessage[0] = '\0';
-    incoming.messageId = 0;
-    incoming.chunkIndex = 0;
-    incoming.chunkCount = 0;
-
-    clientFD = server->clients[slotIndex].socketFD;
-    if (!recvEnvelope(clientFD, &incoming)) {
-        killClient(server, slotIndex);
-        return;
-    }
-
-    incoming.senderName[MAX_USER_NAME - 1] = '\0';
-    incoming.rawMessage[MAX_MSG_INPUT - 1] = '\0';
-
-    if (incoming.senderName[0] != '\0') {
-        strncpy(server->clients[slotIndex].userID, incoming.senderName, MAX_USER_NAME -1);
-        server->clients[slotIndex].userID[MAX_USER_NAME - 1] = '\0';
-    }
-
-    if (strcmp(incoming.rawMessage, EXIT_COMMAND) == 0) {
-        killClient(server, slotIndex);
-        return;
-    }
-
-    if (incoming.rawMessage[0] == '\0' && incoming.messageId == 0) {
-        return;
-    }
-
-    strncpy(incoming.senderIP, server->clients[slotIndex].ipAddress, IP_ADDRESS_LENGTH - 1);
-    incoming.senderIP[IP_ADDRESS_LENGTH - 1] = '\0';
-
-    queueMessage(&server->broadcastQueue, &incoming);
-}
-
-/*
-* Function   : broadcastMessages
-* Desctiption:
-*   Broadcasts queued messages to active clients.
-* Parameters :
-*   ServerState* server - Pointer to master server state.
-* Returns    : None.
-*/
-void broadcastMessages(ServerState* server) {
-    Envelope leaving;
-    leaving.senderIP[0] = '\0';
-    leaving.senderName[0] = '\0';
-    leaving.rawMessage[0] = '\0';
-    leaving.messageId = 0;
-    leaving.chunkIndex = 0;
-    leaving.chunkCount = 0;
-    
-    while (deleteMessage(&server->broadcastQueue, &leaving, server)) {
-        for (int i = 0; i < MAX_CLIENTS; i++) {
-            if (server->clients[i].isActive && server->clients[i].socketFD >= 0) {
-                sendEnvelope(server->clients[i].socketFD, &leaving);
-            }
-        }
-    }
-}
 
 /*
 * Function   : clientThread
 * Desctiption:
-*   .
+*   Reads Envelopes, handles >>bye<<, sends stamped Envelopes.
 * Parameters :
 *   void* arg - .
 * Returns    : 
@@ -401,14 +324,50 @@ void* clientThread(void* arg) {
     int slotIndex = args->slotIndex;
     free(args);
 
-    //int clientFD; 
+    int clientFD; 
     char clientIP[IP_ADDRESS_LENGTH];
 
     pthread_mutex_lock(&server->clientsLock);
-    //clientFD = server->clients[slotIndex].socketFD;
+    clientFD = server->clients[slotIndex].socketFD;
     strncpy(clientIP, server->clients[slotIndex].ipAddress, IP_ADDRESS_LENGTH - 1);
     clientIP[IP_ADDRESS_LENGTH - 1] = '\0';
     pthread_mutex_unlock(&server->clientsLock);
+    
+    while (server->isRunning) {
+        Envelope incoming;
+        for (int i = 0; i < IP_ADDRESS_LENGTH; i++) incoming.senderIP[i] = '\0';
+
+        for (int i = 0; i < MAX_USER_NAME; i++) incoming.senderName[i] = '\0';
+
+        for (int i = 0; i < MAX_MSG_INPUT; i++) incoming.rawMessage[i] = '\0';
+
+        incoming.messageId = 0;
+        incoming.chunkIndex = 0;
+        incoming.chunkCount = 0;
+        
+        if (!recvEnvelope(clientFD, &incoming)) break;
+
+        incoming.senderName[MAX_USER_NAME - 1] = '\0';
+        incoming.rawMessage[MAX_MSG_INPUT - 1] = '\0';
+
+        if (incoming.senderName[0] != '\0') {
+            pthread_mutex_lock(&server->clientsLock);
+            strncpy(server->clients[slotIndex].userID, incoming.senderName, MAX_USER_NAME - 1);
+            server->clients[slotIndex].userID[MAX_USER_NAME - 1];
+            pthread_mutex_unlock(&server->clientsLock);
+        }
+
+        if (strcmp(incoming.rawMessage, EXIT_COMMAND) == 0) break;
+
+        if (incoming.rawMessage[0] == '\0' && incoming.messageId == 0) continue;
+
+        strncpy(incoming.senderIP, clientIP, IP_ADDRESS_LENGTH - 1);
+        incoming.senderIP[IP_ADDRESS_LENGTH - 1] = '\0';
+
+        queueMessage(&server->broadcastQueue, &incoming);
+    }
+
+    killClient(server, slotIndex);
     return NULL;
 }
 
