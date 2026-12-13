@@ -20,7 +20,7 @@
 #include <strings.h>
 #include <time.h>
 
-#include "chatClient.h"
+#include "../inc/chatClient.h"
 
 /*
 - FUNCTION:    print_usage
