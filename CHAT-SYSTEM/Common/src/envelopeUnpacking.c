@@ -196,6 +196,8 @@ int reassembleEnvelopeChunks(Envelope envelopes[],
 PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* thisClientIP, char* thisClientName)
 {
     PrettyMessage prettyMessage;
+    //initialize at 0 in case ofremaining data from the previous prettyMessage
+    memset(&prettyMessage, 0, sizeof(prettyMessage));
     
     if (envelope == NULL || thisClientIP == NULL || thisClientName == NULL)
     {
@@ -219,7 +221,7 @@ PrettyMessage buildPrettyMessage(Envelope* envelope, char* receiptTime, char* th
     char prettySenderIP[IP_ADDRESS_LENGTH];
 
     getPrettyIP(thisClientIP, prettyClientIP, sizeof(prettyClientIP));
-    getPrettyIP(prettyMessage.displayIP, prettySenderIP, sizeof(prettySenderIP));
+    getPrettyIP(envelope->senderIP, prettySenderIP, sizeof(prettySenderIP));
 
 
     //determine the the IP, Name and direction to display and put it in the prettyMessage struct

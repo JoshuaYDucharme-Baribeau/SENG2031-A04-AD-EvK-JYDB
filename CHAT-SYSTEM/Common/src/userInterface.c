@@ -176,12 +176,12 @@ void blankWin(WINDOW *win)
     int maxRow, maxCol;
         
     getmaxyx(win, maxRow, maxCol);
-    for (i = 1; i < maxCol-2; i++)  
+    for (i = 1; i < maxRow - 1; i++)
     {
-    wmove(win, i, 1);
-    refresh();
-    wclrtoeol(win);
-    wrefresh(win);
+        wmove(win, i, 1);
+        refresh();
+        wclrtoeol(win);
+        wrefresh(win);
     }
     box(win, 0, 0);
     wrefresh(win);

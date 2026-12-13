@@ -255,7 +255,7 @@ static void render_pretty_message(ClientState* state, const PrettyMessage* prett
         should_blank = 1;
     }
 
-    snprintf(formatted_line, sizeof(formatted_line), "%.15s [%.5s] %.2s %40.40s (%.8s)",
+    snprintf(formatted_line, sizeof(formatted_line), "%15.15s [%-5.5s] %-2.2s %-40.40s (%-8.8s)",
         pretty->displayIP,
         pretty->displayName,
         pretty->direction,
@@ -274,7 +274,7 @@ static void render_pretty_message(ClientState* state, const PrettyMessage* prett
             should_blank = 1;
         }
 
-        snprintf(formatted_line, sizeof(formatted_line), "%.15s [%.5s] %.2s %40.40s (%.8s)",
+        snprintf(formatted_line, sizeof(formatted_line), "%15.15s [%-5.5s] %-2.2s %-40.40s (%-8.8s)",
             pretty->displayIP,
             pretty->displayName,
             pretty->direction,
