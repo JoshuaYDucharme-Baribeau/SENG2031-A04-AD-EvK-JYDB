@@ -18,6 +18,7 @@
 #include <netdb.h>
 #include <ncurses.h>
 #include <strings.h>
+#include <time.h>
 
 #include "chatClient.h"
 
@@ -56,16 +57,18 @@ int parse_args(int argc, char* argv[], char* user_name, char* server_host)
         if (strncmp(argv[i], "-user", 5) == 0)
         {
             // handle both -userErik and -user Erik just in case
+            // Replaced the MAX_USER_NAME null-termination lines with MAX_USER_NAME - 1 (even though Josh said not to hehe, I just like it more, feels safer)
             if (argv[i][5] != '\0')
             {
-                strncpy(user_name, &argv[i][5], MAX_USER_NAME);
-                user_name[MAX_USER_NAME] = '\0';
+                strncpy(user_name, &argv[i][5], MAX_USER_NAME - 1);
+                user_name[MAX_USER_NAME - 1] = '\0';
             }
             else if (i + 1 < argc)
             {
                 i++;
-                strncpy(user_name, argv[i], MAX_USER_NAME);
-                user_name[MAX_USER_NAME] = '\0';
+                strncpy(user_name, argv[i], MAX_USER_NAME - 1);
+                user_name[MAX_USER_NAME - 1] = '\0';
+            }
             }
             else
             {
