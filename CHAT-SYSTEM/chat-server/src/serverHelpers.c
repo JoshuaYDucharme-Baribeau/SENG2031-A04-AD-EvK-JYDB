@@ -443,7 +443,7 @@ int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* se
 
     pthread_mutex_lock(&queue->queueLock);
 
-    while (queue->head == NULL && !server->isRunning) {
+    while (queue->head == NULL && server->isRunning) {
         pthread_cond_wait(&queue->hasMessages, &queue->queueLock);
     }
     if (queue->head == NULL && !server->isRunning) {
