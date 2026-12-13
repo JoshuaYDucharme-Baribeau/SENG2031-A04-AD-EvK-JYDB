@@ -16,33 +16,33 @@
 
 #define EXIT_COMMAND ">>bye<<"
 
-typedef struct ClientInfo;
-typedef struct MessageQueue;
-typedef struct ClientThreadArgs;
-typedef struct ServerState;
-typedef struct Message;
+typedef struct ClientInfo ClientInfo;
+typedef struct Message Message;
+typedef struct MessageQueue MessageQueue;
+typedef struct ClientThreadArgs ClientThreadArgs;
+typedef struct ServerState ServerState;
 
-typedef struct {
+struct ClientInfo {
     int socketFD;
     char userID[MAX_USER_NAME];
     char ipAddress[IP_ADDRESS_LENGTH];
-    pthread_t threadID;
+    // pthread_t threadID;
     bool isActive;
-} ClientInfo;
+};
 
-typedef struct {
+struct Message {
+    Envelope envelope;
+    Message* next;
+};
+
+struct MessageQueue {
     Message* head;
     Message* tail;
     // pthread_mutex_t queueLock;
     // pthread_cond_t hasMessages;
-} MessageQueue;
+};
 
-typedef struct {
-    ServerState* server;
-    bool slotIndex;
-} ClientThreadArgs;
-
-typedef struct {
+struct ServerState {
     int serverSocketFD;
     int activeClientCount;
     bool isRunning;
@@ -50,12 +50,12 @@ typedef struct {
     ClientInfo clients[MAX_CLIENTS];
     // pthread_mutex_t clientsLock;
     MessageQueue broadcastQueue;
-} ServerState;
+};
 
-typedef struct {
-    Envelope envelope;
-    struct Message* next;
-} Message;
+struct ClientThreadArgs {
+    ServerState* server;
+    int slotIndex;
+};
 
 // Server actual prototypes
 int startupServer(ServerState* server, int port);

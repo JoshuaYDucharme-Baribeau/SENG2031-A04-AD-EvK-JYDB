@@ -246,7 +246,7 @@ void handleNewClient(ServerState* server) {
     if (clientFD < 0) return;
 
     if (inet_ntop(AF_INET, &clientAddr, clientIP, sizeof(clientIP)) == NULL) {
-        strncpy (clientIP, "0.0.0.0", sizeof(clientIP) - 1);
+        strncpy(clientIP, "0.0.0.0", sizeof(clientIP) - 1);
     }
 
     if (addNewClient(server, clientFD, clientIP) < 0) {
@@ -273,7 +273,7 @@ void handleClientInput(ServerState* server, int slotIndex) {
 
     clientFD = server->clients[slotIndex].socketFD;
     if (!recvEnvelope(clientFD, &incoming)) {
-        killClient(clientFD, slotIndex);
+        killClient(server, slotIndex);
         return;
     }
 
