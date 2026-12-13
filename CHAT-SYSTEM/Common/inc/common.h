@@ -5,7 +5,7 @@
 *   Alyx Deland, Josh Ducharme-Baribeau, Erik Vankooy
 * First Version: 03/12/2026
 * Description  :
-*   Contains common prototypes and structs.
+*   Contains common prototypes, definitions and structs.
 */
 #ifndef COMMON_H
 #define COMMON_H
@@ -17,6 +17,9 @@
 // #include <stdbool.h>
 // #include <time.h>
 // #include <pthread.h>
+
+#include <ncurses.h>
+
 
 #define DEFAULT_PORT 1234
 //This just needs to be above 1023 otherwise we need to deal with govenrment stuff
@@ -30,13 +33,18 @@
 #define MAX_ENVELOPE_CHUNKS 2
 #define TIMESTAMP_LENGTH 9
 
+//UI AND NCURSES DEFINITIONS
+#define MAX_OUTPUT_LINES_DISPLAYED 10
+#define MAX_OUTPUT_CHARS_DISPLAYED 78
+#define UI_CHAT_BUFFER 8192
+
+
 
 // Structs
 //a message envelope that must be packed or unpacked before sending or after receiving a message
 typedef struct Envelope{
     char senderIP[IP_ADDRESS_LENGTH];
     char senderName[MAX_USER_NAME];
-    char receiverIP[IP_ADDRESS_LENGTH];
     char rawMessage[MAX_MSG_INPUT];
     int messageId;
     int chunkIndex;
@@ -62,7 +70,6 @@ int determineSplitMessage(char* rawMessage);
 //split a message into envelopes for sending
 int splitMessageIntoEnvelopes(Envelope envelopes[MAX_ENVELOPE_CHUNKS], char* senderIP,
                               char* senderName,
-                              char* receiverIP,
                               char* rawMessage);
 
 //combine chunks of envelopes into a single message for display
@@ -76,8 +83,21 @@ PrettyMessage buildPrettyMessage(Envelope* envelope,
                                  char* thisClientIP,
                                  char* thisClientName);
 
-//prototypes for user interface
+//prototypes for user interface and ncurses
 
 void displayMessage(PrettyMessage* prettyMessage);
+
+
+WINDOW* create_newwin(int height, int width, int starty, int startx);
+
+void input_window(WINDOW *win, char* word);
+
+void display_win(WINDOW *win, char *word, int whichRow, int shouldBlank);
+
+void destroy_win(WINDOW *win);
+
+void blankWin(WINDOW *win);
+
+
 
 #endif

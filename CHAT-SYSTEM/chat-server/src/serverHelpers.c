@@ -1,0 +1,298 @@
+/*
+* File         : serverHelpers.c
+* Project      : Can-We-Talk?
+* Programmers  :
+*   Alyx Deland, Josh Ducharme-Baribeau, Erik Vankooy
+* First Version: 12/12/2026
+* Description  :
+*   Helper functions for the chat server.
+*/
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <unistd.h>
+#include <sys/socket.h>
+#include <netinet/in.h>
+#include <arpa/inet.h>
+#include "../inc/chatServer.h"
+
+
+/*
+* Function   : startupServer
+* Desctiption:
+*   Starts the Server and it's necessities.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+*   int port            - Port to bind with.
+* Returns    : 
+*   int - 0 on success, -1 on failure.
+*/
+int startupServer(ServerState* server, int port) {
+
+}
+
+/*
+* Function   : runningServer
+* Desctiption:
+*   Main running loop.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+* Returns    : 
+*   void - End if server null.
+*/
+void runningServer(ServerState* server) {
+
+}
+
+/*
+* Function   : killServer
+* Desctiption:
+*   Kills the Server and necessities.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+* Returns    : 
+*   void - End if server null.
+*/
+void killServer(ServerState* server) {
+    if (server == NULL) return;
+
+    for (int i =0; i < MAX_CLIENTS; i++) {
+        if (server->clients[i].isActive && server->clients[i].socketFD >= 0) {
+            close(server->clients[i].socketFD);
+            server->clients[i].socketFD = -1;
+            server->clients[i].isActive = false;
+        }
+    }
+
+    if (server->serverSocketFD >= 0) {
+        close(server->serverSocketFD);
+        server->serverSocketFD = -1;
+    }
+
+    killQueue(&server->broadcastQueue);
+}
+
+/*
+* Function   : addNewClient
+* Desctiption:
+*   Adds a new Client to the list, if space available.
+* Parameters :
+*   ServerState* server   - Pointer to master server state.
+*   int clientFD          - Accepted client's file descriptor.
+*   const char* ipAddress - IPv4 address string.
+* Returns    : 
+*   int - Client slot index, or -1 if full.
+*/
+int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
+    if (server == NULL || ipAddress == NULL) return -1;
+
+    for (int i = 0; i < MAX_CLIENTS; i++) {
+        if (!server->clients[i].isActive) {
+            server->clients[i].socketFD = clientFD;
+            server->clients[i].isActive = true;
+            strncpy(server->clients[i].ipAddress, ipAddress, IP_ADDRESS_LENGTH - 1);
+            server->clients[i].ipAddress[IP_ADDRESS_LENGTH - 1] = '\0';
+            server->clients[i].userID[0] = '\0';
+
+            server->activeClientCount++;
+            server->hadFirstClient = true;
+            return i;
+        }
+    }
+    return -1;
+}
+
+/*
+* Function   : killClient
+* Desctiption:
+*   Kills a Client by slotIndex, triggers shutdown if all dead.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+*   int slotIndex       - Index of client to kill.
+* Returns    : 
+*   void - End if server null, or slotIndex < 0/>= MAX_CLIENTS.
+*/
+void killClient(ServerState* server, int slotIndex) {
+    if (server == NULL || slotIndex < 0 || slotIndex >= MAX_CLIENTS) return;
+
+    if (server->clients[slotIndex].isActive) {
+        if (server->clients[slotIndex].socketFD >= 0) {
+            close(server->clients[slotIndex].socketFD);
+            server->clients[slotIndex].socketFD = -1;
+        }
+        server->clients[slotIndex].isActive = false;
+        server->clients[slotIndex].userID[0] = '\0';
+        server->clients[slotIndex].ipAddress[0] = '\0';
+
+        server->activeClientCount--;
+
+        if (server->hadFirstClient && server->activeClientCount <= 0) {
+            server->isRunning = false;
+            if (server->serverSocketFD >= 0) {
+                close(server->serverSocketFD);
+                server->serverSocketFD = -1;
+            }
+        }
+    }
+}
+
+/*
+* Function   : broadcastMessages
+* Desctiption:
+*   Broadcasts queued messages to active clients.
+* Parameters :
+*   ServerState* server - Pointer to master server state.
+* Returns    : None.
+*/
+void broadcastMessages(ServerState* server) {
+
+}
+
+/*
+* Function   : makeQueue
+* Desctiption:
+*   Initializes the MessageQueue and mutex.
+* Parameters :
+*   MessageQueue* queue - Pointer to MessageQueue.
+* Returns    : 
+*   void - End if queue dead.
+*/
+void makeQueue(MessageQueue* queue) {
+    if (queue == NULL) return;
+
+    queue->head = NULL;
+    queue->tail = NULL;
+    //pthread_mutex_init(&queue->queueLock, NULL);
+    
+}
+
+/*
+* Function   : queueMessage
+* Desctiption:
+*   Adds a message to the MessageQueue.
+* Parameters :
+*   MessageQueue* queue       - Pointer to MessageQueue.
+*   const Envelope* envelope  - Envelope to enqueue.
+* Returns    : 
+*   void - End if queue, envelope, or node dead.
+*/
+void queueMessage(MessageQueue* queue, const Envelope* envelope) {
+    if (queue == NULL || envelope == NULL) return;
+
+    Message* node = (Message*)malloc(sizeof(Message));
+    if (node == NULL) return;
+
+    node->envelope = *envelope;
+    node->next = NULL;
+
+    if (queue->tail == NULL) {
+        queue->head = node;
+        queue->tail = node;
+    } else {
+        queue->tail->next = node;
+        queue->tail = node;
+    }
+}
+
+/*
+* Function   : deleteMessage
+* Desctiption:
+*   Deletes a message from the MessageQueue.
+* Parameters :
+*   MessageQueue* queue       - Pointer to MessageQueue.
+*   Envelope* envelope        - Destination for popped Envelope.
+*   const ServerState* server - 
+* Returns    : 
+*   int - 1 if envelope dequeued, 0 if shutdown with empty queue.
+*/
+int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server) {
+    if (queue == NULL || envelope == NULL || server == NULL) return 0;
+
+    if (queue->head == NULL) return 0;
+
+    Message* node = queue->head;
+    *envelope = node->envelope;
+    queue->head = node->next;
+    if (queue->head == NULL) queue->tail = NULL;
+
+    free(node);
+    return 1;
+}
+
+/*
+* Function   : killQueue
+* Desctiption:
+*   Kills the MessageQueue and mutex.
+* Parameters :
+*   MessageQueue* queue - Pointer to MessageQueue.
+* Returns    : 
+*   void - End if nothing to kill.
+*/
+void killQueue(MessageQueue* queue) {
+    if (queue == NULL) return;
+
+    Message* current = queue->head;
+    while (current != NULL) {
+        Message* next = current->next;
+        free(current);
+        current = next;
+    }
+
+    queue->head = NULL;
+    queue->tail = NULL;
+}
+
+/*
+* Function   : sendEnvelope
+* Desctiption:
+*   Writes a whole Envelope to a socket.
+* Parameters :
+*   int socketFD             - Target file descriptor.
+*   const Envelope* envelope - Pointer to Envelope to send.
+* Returns    : 
+*   int - 1 if whole envelope sent, 0 on disconnect/error.
+*/
+int sendEnvelope(int socketFD, const Envelope* envelope) {
+    size_t totalSent = 0;
+    size_t length = sizeof(Envelope);
+    const char* point = (const char*)envelope;
+
+    if (envelope == NULL || socketFD < 0) return 0;
+
+    while (totalSent < length) {
+        ssize_t sent = send(socketFD, point + totalSent, length - totalSent, 0);
+        if (sent <= 0) {
+            return 0;
+        }
+        totalSent += (size_t)sent;
+    }
+    return 1;
+}
+
+/*
+* Function   : recvEnvelope
+* Desctiption:
+*   Reads a whole Envelope from a socket.
+* Parameters :
+*   int socketFD       - Source file descriptor.
+*   Envelope* envelope - Envelope to read.
+* Returns    : 
+*   int - 1 if whole envelope read, 0 on EOF/error.
+*/
+int recvEnvelope(int socketFD, Envelope* envelope) {
+    size_t totalRecv = 0;
+    size_t length = sizeof(Envelope);
+    char* point = (char*)envelope;
+
+    if (envelope == NULL || socketFD < 0) return 0;
+
+    while (totalRecv < length) {
+        ssize_t recv = send(socketFD, point + totalRecv, length - totalRecv, 0);
+        if (recv <= 0) {
+            return 0;
+        }
+        totalRecv += (size_t)recv;
+    }
+    return 1;
+}

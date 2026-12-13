@@ -10,11 +10,15 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <errno.h>
 #include <unistd.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
 #include <arpa/inet.h>
 #include <netdb.h>
+#include <ncurses.h>
+#include <strings.h>
+
 #include "chatClient.h"
 
 /*
@@ -160,9 +164,50 @@ int connect_to_server(ClientState* state)
     return 1;
 }
 
+static int get_client_ip(int socket_fd, char* client_ip)
+{
+    struct sockaddr_in local_address;
+    socklen_t address_length = sizeof(local_address);
+
+    if (getsockname(socket_fd, (struct sockaddr*)&local_address, &address_length) < 0)
+    {
+        return 0;
+    }
+
+    return inet_ntop(AF_INET, &local_address.sin_addr, client_ip, IP_ADDRESS_LENGTH) != NULL;
+}
+
+static int send_packet(int socket_fd, const void* data, size_t data_length)
+{
+    const char* bytes = data;
+    size_t bytes_sent = 0;
+
+    while (bytes_sent < data_length)
+    {
+        ssize_t result = send(socket_fd, bytes + bytes_sent, data_length - bytes_sent, MSG_NOSIGNAL);
+        if (result < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            return 0;
+        }
+
+        if (result == 0)
+        {
+            return 0;
+        }
+
+        bytes_sent += (size_t)result;
+    }
+
+    return 1;
+}
+
 /*
 - FUNCTION:    send_chat_message
-- DESCRIPTION: Chops a raw chat message into Envelopes and blasts them over the socket to the server.
+- DESCRIPTION: Chops a raw chat message into Envelopes and sends them over the socket.
 - PARAMETERS:  ClientState* state - pointer to our active client state
 -              const char* local_ip - our local IP string (falls back to 127.0.0.1 if empty)
 -              const char* msg_text - the actual text we want to send
@@ -173,12 +218,10 @@ int send_chat_message(ClientState* state, const char* local_ip, const char* msg_
     Envelope envelopes[MAX_ENVELOPE_CHUNKS];
     char sender_ip[IP_ADDRESS_LENGTH];
     char sender_name[MAX_USER_NAME];
-    char receiver_ip[IP_ADDRESS_LENGTH];
     char raw_copy[MAX_MSG_INPUT];
     int chunk_count;
     int i;
 
-    // make sure we're actually connected and have something to send
     if (state == NULL || !state->isConnected || state->socketID < 0 || msg_text == NULL)
     {
         return 0;
@@ -186,10 +229,8 @@ int send_chat_message(ClientState* state, const char* local_ip, const char* msg_
 
     memset(sender_ip, 0, sizeof(sender_ip));
     memset(sender_name, 0, sizeof(sender_name));
-    memset(receiver_ip, 0, sizeof(receiver_ip));
     memset(raw_copy, 0, sizeof(raw_copy));
 
-    // use whatever local IP we got, or default to localhost if nothing was passed
     if (local_ip != NULL && local_ip[0] != '\0')
     {
         strncpy(sender_ip, local_ip, IP_ADDRESS_LENGTH - 1);
@@ -204,24 +245,18 @@ int send_chat_message(ClientState* state, const char* local_ip, const char* msg_
     strncpy(sender_name, state->userID, MAX_USER_NAME - 1);
     sender_name[MAX_USER_NAME - 1] = '\0';
 
-    strncpy(receiver_ip, state->serverHost, IP_ADDRESS_LENGTH - 1);
-    receiver_ip[IP_ADDRESS_LENGTH - 1] = '\0';
-
     strncpy(raw_copy, msg_text, MAX_FULL_MESSAGE_LENGTH);
     raw_copy[MAX_FULL_MESSAGE_LENGTH] = '\0';
 
-    // pack the message into 40-char chunks using the common helper
-    chunk_count = splitMessageIntoEnvelopes(envelopes, sender_ip, sender_name, receiver_ip, raw_copy);
+    chunk_count = splitMessageIntoEnvelopes(envelopes, sender_ip, sender_name, raw_copy);
     if (chunk_count <= 0)
     {
         return 0;
     }
 
-    // ship each envelope struct one by one
     for (i = 0; i < chunk_count; i++)
     {
-        ssize_t sent = send(state->socketID, &envelopes[i], sizeof(Envelope), 0);
-        if (sent != (ssize_t)sizeof(Envelope))
+        if (!send_packet(state->socketID, &envelopes[i], sizeof(Envelope)))
         {
             perror("Error sending envelope");
             return 0;
@@ -252,7 +287,6 @@ void* receive_thread_func(void* arg)
         return NULL;
     }
 
-    // keep listening until we disconnect or the server boots us
     while (state->isConnected && state->socketID >= 0)
     {
         ssize_t bytes_read = recv(state->socketID, &incoming, sizeof(Envelope), 0);
@@ -262,14 +296,12 @@ void* receive_thread_func(void* arg)
             break;
         }
 
-        // unpack the envelope text back into a clean string
         if (reassembleEnvelopeChunks(&incoming, 1, full_msg, sizeof(full_msg)) > 0)
         {
             strncpy(incoming.rawMessage, full_msg, MAX_MSG_INPUT - 1);
             incoming.rawMessage[MAX_MSG_INPUT - 1] = '\0';
         }
 
-        // grab the current timestamp
         now = time(NULL);
         tm_now = localtime(&now);
         if (tm_now != NULL)
@@ -282,7 +314,6 @@ void* receive_thread_func(void* arg)
             time_buf[sizeof(time_buf) - 1] = '\0';
         }
 
-        // format the PrettyMessage and hand it off to displayMessage
         pretty = buildPrettyMessage(&incoming, time_buf, "127.0.0.1", state->userID);
         displayMessage(&pretty);
     }
@@ -322,6 +353,7 @@ void disconnect_from_server(ClientState* state)
 int main(int argc, char* argv[])
 {
     ClientState client;
+    char client_ip[IP_ADDRESS_LENGTH];
 
     // zero everything out and set defaults before we start
     memset(&client, 0, sizeof(client));
@@ -335,10 +367,90 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    //remove the '!' for testing the client without connecting to the server
     if (!connect_to_server(&client))
     {
         return 1;
     }
+
+    //get the ip address from the helper function and store it in client_ip
+    if (!get_client_ip(client.socketID, client_ip))
+    {
+        perror("Error getting local client IP");
+        close(client.socketID);
+        return 1;
+    }
+
+    //initialize the UI
+
+    WINDOW *chat_window, *msgbox_window;
+
+    //set up for the ncurrses windows
+    initscr();
+    cbreak();
+    noecho();
+    refresh();
+    int shouldBlank = 0;
+
+    //output area
+    int msg_startx = 1;
+    int msg_width = MAX_OUTPUT_CHARS_DISPLAYED + 2; //room for 78 chars plus 2 for the borders on the ends
+    int msg_starty = 0;
+    int msg_height = MAX_OUTPUT_LINES_DISPLAYED + 2; //2 border lines
+
+    //input area
+    int chat_startx = 1;
+    int chat_width = MAX_OUTPUT_CHARS_DISPLAYED + 4; //room for 80 chars plus 2 for the borders on the ends
+    int chat_starty = msg_height;
+    int chat_height = LINES - chat_starty;
+
+    char char_buf[UI_CHAT_BUFFER];
+
+    msgbox_window = create_newwin(msg_height, msg_width, msg_starty, msg_startx);
+    scrollok(msgbox_window, TRUE);
+    chat_window = create_newwin(chat_height, chat_width, chat_starty, chat_startx);
+    scrollok(chat_window, TRUE);
+
+    //UI initialization complete
+
+    //allow the user to enter messages until the client types ">>bye<<"
+    // while(true)
+    // {
+    // }
+
+    //temporary loop to test until there is a proper way to check for the >>bye<< input
+    for(int i=0; i<5; i++)
+    {
+        input_window(chat_window, char_buf);
+        //if the buffer isn't empty, try sending the buffer. If the sending is a failure:
+        if (char_buf[0] != '\0' && !send_chat_message(&client, client_ip, char_buf))
+        {
+            //get the error
+            int send_error = errno;
+            //close the windows
+            destroy_win(chat_window);
+            destroy_win(msgbox_window);
+            endwin();
+            //close the socket
+            close(client.socketID);
+            //print the error
+            errno = send_error;
+            perror("Error sending message");
+            return 1;
+        }
+        //only display the message if it was successfully sent
+        display_win(msgbox_window, char_buf, i, shouldBlank);
+    }
+    /* tell the user that the 5 messages are done ... */
+    shouldBlank = 1;
+    sprintf(char_buf,"Messaging is complete ... destroying window in 5 seconds");
+    display_win(msgbox_window, char_buf, 0, shouldBlank);
+
+    sleep(5);                   /* to get a delay */
+
+    destroy_win(chat_window);
+    destroy_win(msgbox_window);
+    endwin();
 
     printf("Connected '%s' to %s:%d (socket %d)\n",
         client.userID, client.serverHost, client.serverPort, client.socketID);

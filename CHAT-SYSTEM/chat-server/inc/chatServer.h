@@ -10,11 +10,12 @@
 #ifndef CHAT_SERVER_H
 #define CHAT_SERVER_H
 
-#include <pthread.h>
+//#include <pthread.h>
+#include <stdbool.h>
 #include "../../Common/inc/common.h"
 
 
-typedef struct {
+typedef struct ClientInfo{
     int socketFD;
     char userID[MAX_USER_NAME];
     char ipAddress[IP_ADDRESS_LENGTH];
@@ -22,32 +23,56 @@ typedef struct {
     bool isActive;
 } ClientInfo;
 
-typedef struct {
-    Message *head;
-    Message *tail;
+typedef struct Message Message;
+typedef struct ServerState ServerState;
+
+typedef struct MessageQueue{
+    Message* head;
+    Message* tail;
     pthread_mutex_t queueLock;
     pthread_cond_t hasMessages;
 } MessageQueue;
 
-typedef struct {
+typedef struct ClientThreadArgs {
     ServerState* server;
-    int slotIndex;
+    bool slotIndex;
 } ClientThreadArgs;
 
-typedef struct {
+struct ServerState {
     int serverSocketFD;
     int activeClientCount;
     bool isRunning;
     bool hadFirstClient;
     ClientInfo clients[MAX_CLIENTS];
     pthread_mutex_t clientsLock;
-    MessageQueue broadCastQueue;
-} ServerState;
+    MessageQueue broadcastQueue;
+};
 
-typedef struct Message {
+struct Message {
     Envelope envelope;
-    struct Message *next;
-} Message;
+    struct Message* next;
+};
 
+// Server actual prototypes
+int startupServer(ServerState* server, int port);
+void runningServer(ServerState* server);
+void killServer(ServerState* server);
+
+// Client management prototypes
+int addNewClient(ServerState* server, int clientFD, const char* ipAddress);
+void killClient(ServerState* server, int slotIndex);
+void broadcastMessages(ServerState* server);
+// void clientThread();
+// void broadcastThread();
+
+// Queue prototypes
+void makeQueue(MessageQueue* queue);
+void queueMessage(MessageQueue* queue, const Envelope* envelope);
+void deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server);
+void killQueue(MessageQueue* queue);
+
+// Envelope prototypes
+int sendEnvelope(int socketFD, const Envelope* envelope);
+int recvEnvelope(int socketFD, Envelope* envelope);
 
 #endif
