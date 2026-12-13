@@ -35,7 +35,38 @@ static void handleSignal(int sigNum) {
     }
 }
 
-int main(int argc, char* argv[])
-{
-    return 0;
+int main(int argc, char* argv[]) {
+    int port = DEFAULT_PORT;
+    ServerState server = {0};
+
+    if (argc == 2) {
+        port = atoi(argv[1]);
+        if (port <= 1023 || port > 65535) {
+            fprintf(stderr, "Usage: %s [port (1024-65535)]\n", argv[0]);
+            return EXIT_FAILURE;
+        }
+    } else if (argc > 2) {
+        fprintf(stderr, "Usage: %s [port (1024-65535)]\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
+    struct sigaction sa = {0};
+    sa.sa_handler = handleSignal;
+    sigemptyset(&sa.sa_mask);
+    sa.sa_flags = 0;
+    sigaction(SIGHUP, &sa, NULL);
+    sigaction(SIGINT, &sa, NULL);
+    sigaction(SIGTERM, &sa, NULL);
+    signal(SIGPIPE, SIG_IGN);
+
+    if (startupServer(&server, port) != 0) {
+        return EXIT_FAILURE;
+    }
+
+    serverRef = &server;
+    runningServer(&server);
+    serverRef = NULL;
+
+    killServer(&server);
+    return EXIT_SUCCESS;
 }
