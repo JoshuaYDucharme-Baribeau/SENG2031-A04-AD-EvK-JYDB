@@ -57,7 +57,7 @@ int parse_args(int argc, char* argv[], char* user_name, char* server_host)
         if (strncmp(argv[i], "-user", 5) == 0)
         {
             // handle both -userErik and -user Erik just in case
-            // keeping MAX_USER_NAME - 1 here so we never step on the null terminator's toes
+            // keeping MAX_USER_NAME - 1 here so we don't step past the buffer
             if (argv[i][5] != '\0')
             {
                 strncpy(user_name, &argv[i][5], MAX_USER_NAME - 1);
@@ -289,6 +289,40 @@ static void render_pretty_message(ClientState* state, const PrettyMessage* prett
     pthread_mutex_unlock(&state->uiLock);
 }
 
+static void teardown_client(ClientState* state, WINDOW* chat_window, WINDOW* msgbox_window, int* curses_active)
+{
+    if (state == NULL)
+    {
+        return;
+    }
+
+    // flip the flag and shut down the read side so recv_packet() wakes up if blocked
+    state->isConnected = false;
+    if (state->socketID >= 0)
+    {
+        shutdown(state->socketID, SHUT_RDWR);
+    }
+
+    pthread_join(state->recvThreadID, NULL);
+
+    if (curses_active != NULL && *curses_active)
+    {
+        if (chat_window != NULL)
+        {
+            destroy_win(chat_window);
+        }
+        if (msgbox_window != NULL)
+        {
+            destroy_win(msgbox_window);
+        }
+        endwin();
+        *curses_active = 0;
+    }
+
+    pthread_mutex_destroy(&state->uiLock);
+    disconnect_from_server(state);
+}
+
 /*
 - FUNCTION:    send_chat_message
 - DESCRIPTION: Chops a raw chat message into Envelopes and sends them over the socket.
@@ -468,6 +502,9 @@ int main(int argc, char* argv[])
 {
     ClientState client;
     char client_ip[IP_ADDRESS_LENGTH];
+    int curses_active = 0;
+    int send_failed = 0;
+    int saved_errno = 0;
 
     // zero everything out and set defaults before we start
     memset(&client, 0, sizeof(client));
@@ -485,13 +522,12 @@ int main(int argc, char* argv[])
         return 1;
     }
 
-    //remove the '!' for testing the client without connecting to the server
     if (!connect_to_server(&client))
     {
         return 1;
     }
 
-    //get the ip address from the helper function and store it in client_ip
+    // grab our local IP so outgoing vs incoming messages get labeled properly
     if (!get_client_ip(client.socketID, client_ip))
     {
         perror("Error getting local client IP");
@@ -502,36 +538,24 @@ int main(int argc, char* argv[])
     strncpy(client.clientIP, client_ip, IP_ADDRESS_LENGTH - 1);
     client.clientIP[IP_ADDRESS_LENGTH - 1] = '\0';
 
-
-    //start the receiver thread
-    if(pthread_create(&threadId, NULL, receive_thread_func, &client) != 0)
-    {
-        perror("Error starting the receeiver thread");
-        close(client.socketID);
-        return 1;
-    }
-
-
-    //initialize the UI
-
+    // initialize ncurses windows and UI mutex before starting the receive thread
     WINDOW* chat_window, * msgbox_window;
 
-    //set up for the ncurrses windows
     initscr();
     cbreak();
     noecho();
     refresh();
-    int shouldBlank = 0;
+    curses_active = 1;
 
-    //output area
+    // output area
     int msg_startx = 1;
-    int msg_width = MAX_OUTPUT_CHARS_DISPLAYED + 2; //room for 78 chars plus 2 for the borders on the ends
+    int msg_width = MAX_OUTPUT_CHARS_DISPLAYED + 2; // room for 78 chars plus 2 border columns
     int msg_starty = 0;
-    int msg_height = MAX_OUTPUT_LINES_DISPLAYED + 2; //2 border lines
+    int msg_height = MAX_OUTPUT_LINES_DISPLAYED + 2; // 10 lines plus 2 border rows
 
-    //input area
+    // input area
     int chat_startx = 1;
-    int chat_width = MAX_OUTPUT_CHARS_DISPLAYED + 4; //room for 80 chars plus 2 for the borders on the ends
+    int chat_width = MAX_OUTPUT_CHARS_DISPLAYED + 4; // room for 80 chars plus 2 border columns
     int chat_starty = msg_height;
     int chat_height = LINES - chat_starty;
 
@@ -547,53 +571,51 @@ int main(int argc, char* argv[])
     client.nextOutputRow = 0;
     pthread_mutex_init(&client.uiLock, NULL);
 
-    //UI initialization complete
+    if (pthread_create(&client.recvThreadID, NULL, receive_thread_func, &client) != 0)
+    {
+        perror("Error creating receive thread");
+        client.isConnected = false;
+        destroy_win(chat_window);
+        destroy_win(msgbox_window);
+        endwin();
+        pthread_mutex_destroy(&client.uiLock);
+        disconnect_from_server(&client);
+        return 1;
+    }
 
-    //allow the user to enter messages until the client types ">>bye<<"
-    // while(true)
-    // {
-    // }
-
-    //temporary loop to test until there is a proper way to check for the >>bye<< input
-    for (int i = 0; i < 5; i++)
+    // main chat loop: send messages until the user types ">>bye<<" or the connection drops
+    while (client.isConnected)
     {
         input_window(chat_window, char_buf);
-        //if the buffer isn't empty, try sending the buffer. If the sending is a failure:
+
+        if (!client.isConnected)
+        {
+            break;
+        }
+
+        if (strcmp(char_buf, ">>bye<<") == 0)
+        {
+            // let the server know we're heading out before closing down
+            send_chat_message(&client, client_ip, char_buf);
+            break;
+        }
+
         if (char_buf[0] != '\0' && !send_chat_message(&client, client_ip, char_buf))
         {
-            //get the error
-            int send_error = errno;
-            //close the windows
-            destroy_win(chat_window);
-            destroy_win(msgbox_window);
-            endwin();
-            //close the socket
-            close(client.socketID);
-            //print the error
-            errno = send_error;
-            perror("Error sending message");
-            return 1;
+            saved_errno = errno;
+            send_failed = 1;
+            break;
         }
-        //only display the message if it was successfully sent
-        display_win(msgbox_window, char_buf, i, shouldBlank);
     }
-    /* tell the user that the 5 messages are done ... */
-    shouldBlank = 1;
-    sprintf(char_buf, "Messaging is complete ... destroying window in 5 seconds");
-    display_win(msgbox_window, char_buf, 0, shouldBlank);
 
-    sleep(5);                   /* to get a delay */
+    teardown_client(&client, chat_window, msgbox_window, &curses_active);
 
-    pthread_mutex_destroy(&client.uiLock);
-    destroy_win(chat_window);
-    destroy_win(msgbox_window);
-    endwin();
+    if (send_failed)
+    {
+        errno = saved_errno;
+        perror("Error sending message");
+        return 1;
+    }
 
-    printf("Connected '%s' to %s:%d (socket %d)\n",
-        client.userID, client.serverHost, client.serverPort, client.socketID);
-
-    // quick cleanup for now until the full UI loop is wired in
-    disconnect_from_server(&client);
-    
     return 0;
 }
