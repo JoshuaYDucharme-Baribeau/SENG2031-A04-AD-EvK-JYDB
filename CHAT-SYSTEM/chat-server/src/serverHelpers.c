@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
+#include <errno.h>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
@@ -30,7 +31,52 @@
 *   int - 0 on success, -1 on failure.
 */
 int startupServer(ServerState* server, int port) {
+    struct sockaddr_in serverAddr = {0};
+    int optVal = 1;
+    errno = 0;
 
+    if (server == NULL) return -1;
+
+    *server = (ServerState){0};
+    server->serverSocketFD = -1;
+    server->activeClientCount = 0;
+    server->isRunning = true;
+    server->hadFirstClient = false;
+
+    for (int i = 0; i < MAX_CLIENTS; i++) {
+        server->clients[i].socketFD = -1;
+        server->clients[i].isActive = false;
+    }
+
+    makeQueue(&server->broadcastQueue);
+
+    server->serverSocketFD = socket(AF_INET, SOCK_STREAM, 0);
+    if (server->serverSocketFD < 0) {
+        perror("socket");
+        return -1;
+    }
+
+    setsockopt(server->serverSocketFD, SOL_SOCKET, SO_REUSEADDR, &optVal, sizeof(optVal));
+
+    serverAddr.sin_family = AF_INET;
+    serverAddr.sin_addr.s_addr = htonl(INADDR_ANY);
+    serverAddr.sin_port = htons((uint16_t)port);
+
+    if (bind(server->serverSocketFD, (struct sockaddr*)&serverAddr, sizeof(serverAddr)) < 0) {
+        perror("bind");
+        close(server->serverSocketFD);
+        server->serverSocketFD = -1;
+        return -1;
+    }
+
+    if (listen(server->serverSocketFD, MAX_CLIENTS) < 0) {
+        perror("listen");
+        close(server->serverSocketFD);
+        server->serverSocketFD = -1;
+        return -1;
+    }
+
+    return 0;
 }
 
 /*
