@@ -10,7 +10,7 @@
 #ifndef CHAT_SERVER_H
 #define CHAT_SERVER_H
 
-//#include <pthread.h>
+#include <pthread.h>
 #include <stdbool.h>
 #include "../../Common/inc/common.h"
 
@@ -26,7 +26,7 @@ struct ClientInfo {
     int socketFD;
     char userID[MAX_USER_NAME];
     char ipAddress[IP_ADDRESS_LENGTH];
-    // pthread_t threadID;
+    pthread_t threadID;
     bool isActive;
 };
 
@@ -38,8 +38,8 @@ struct Message {
 struct MessageQueue {
     Message* head;
     Message* tail;
-    // pthread_mutex_t queueLock;
-    // pthread_cond_t hasMessages;
+    pthread_mutex_t queueLock;
+    pthread_cond_t hasMessages;
 };
 
 struct ServerState {
@@ -48,7 +48,7 @@ struct ServerState {
     bool isRunning;
     bool hadFirstClient;
     ClientInfo clients[MAX_CLIENTS];
-    // pthread_mutex_t clientsLock;
+    pthread_mutex_t clientsLock;
     MessageQueue broadcastQueue;
 };
 
@@ -68,8 +68,10 @@ void killClient(ServerState* server, int slotIndex);
 void handleNewClient(ServerState* server);
 void handleClientInput(ServerState* server, int slotIndex);
 void broadcastMessages(ServerState* server);
-// void clientThread();
-// void broadcastThread();
+
+// Thread prototypes
+void* clientThread(void* arg);
+void* broadcastThread(void* arg);
 
 // Queue prototypes
 void makeQueue(MessageQueue* queue);
