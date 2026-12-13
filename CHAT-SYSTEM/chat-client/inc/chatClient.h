@@ -18,11 +18,16 @@
 
 typedef struct ClientState {
     char userID[MAX_USER_NAME];
+    char clientIP[IP_ADDRESS_LENGTH];
     char serverHost[256];
     int serverPort;
     int socketID;
     bool isConnected;
     pthread_t recvThreadID;
+    WINDOW* msgWin;
+    WINDOW* chatWin;
+    int nextOutputRow;
+    pthread_mutex_t uiLock;
 } ClientState;
 
 /*

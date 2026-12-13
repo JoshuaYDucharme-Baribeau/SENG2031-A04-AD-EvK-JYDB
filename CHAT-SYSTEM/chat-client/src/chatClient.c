@@ -31,7 +31,7 @@
 void print_usage(const char* prog_name)
 {
     printf("Usage: %s -user<name> -server<host_or_ip>\n", prog_name);
-    printf("  -user<name>    Username (1 to %d characters)\n", MAX_USER_NAME);
+    printf("  -user<name>    Username (1 to %d characters)\n", MAX_USER_NAME - 1);
     printf("  -server<host>  Server hostname or IP address\n");
 }
 
@@ -57,7 +57,7 @@ int parse_args(int argc, char* argv[], char* user_name, char* server_host)
         if (strncmp(argv[i], "-user", 5) == 0)
         {
             // handle both -userErik and -user Erik just in case
-            // Replaced the MAX_USER_NAME null-termination lines with MAX_USER_NAME - 1 (even though Josh said not to hehe, I just like it more, feels safer)
+            // keeping MAX_USER_NAME - 1 here so we never step on the null terminator's toes
             if (argv[i][5] != '\0')
             {
                 strncpy(user_name, &argv[i][5], MAX_USER_NAME - 1);
@@ -68,7 +68,6 @@ int parse_args(int argc, char* argv[], char* user_name, char* server_host)
                 i++;
                 strncpy(user_name, argv[i], MAX_USER_NAME - 1);
                 user_name[MAX_USER_NAME - 1] = '\0';
-            }
             }
             else
             {
@@ -208,6 +207,88 @@ static int send_packet(int socket_fd, const void* data, size_t data_length)
     return 1;
 }
 
+static int recv_packet(int socket_fd, void* buffer, size_t data_length)
+{
+    char* bytes = (char*)buffer;
+    size_t bytes_read = 0;
+
+    // loop until we've read the entire Envelope struct off the stream
+    while (bytes_read < data_length)
+    {
+        ssize_t result = recv(socket_fd, bytes + bytes_read, data_length - bytes_read, 0);
+        if (result < 0)
+        {
+            if (errno == EINTR)
+            {
+                continue;
+            }
+            return 0;
+        }
+
+        if (result == 0)
+        {
+            return 0;
+        }
+
+        bytes_read += (size_t)result;
+    }
+
+    return 1;
+}
+
+static void render_pretty_message(ClientState* state, const PrettyMessage* pretty)
+{
+    char formatted_line[UI_CHAT_BUFFER];
+    int should_blank = 0;
+
+    if (state == NULL || pretty == NULL || state->msgWin == NULL)
+    {
+        return;
+    }
+
+    // lock the UI so incoming broadcasts and local typing don't clash in ncurses
+    pthread_mutex_lock(&state->uiLock);
+
+    if (state->nextOutputRow >= MAX_OUTPUT_LINES_DISPLAYED)
+    {
+        state->nextOutputRow = 0;
+        should_blank = 1;
+    }
+
+    snprintf(formatted_line, sizeof(formatted_line), "%s %s %-5s %s %s",
+        pretty->displayIP,
+        pretty->direction,
+        pretty->displayName,
+        pretty->messageLine1,
+        pretty->receiptTime);
+
+    display_win(state->msgWin, formatted_line, state->nextOutputRow, should_blank);
+    state->nextOutputRow++;
+
+    if (pretty->messageLine2[0] != '\0')
+    {
+        should_blank = 0;
+        if (state->nextOutputRow >= MAX_OUTPUT_LINES_DISPLAYED)
+        {
+            state->nextOutputRow = 0;
+            should_blank = 1;
+        }
+
+        snprintf(formatted_line, sizeof(formatted_line), "                          %s",
+            pretty->messageLine2);
+        display_win(state->msgWin, formatted_line, state->nextOutputRow, should_blank);
+        state->nextOutputRow++;
+    }
+
+    // put the cursor back in the input box so typing isn't interrupted
+    if (state->chatWin != NULL)
+    {
+        wrefresh(state->chatWin);
+    }
+
+    pthread_mutex_unlock(&state->uiLock);
+}
+
 /*
 - FUNCTION:    send_chat_message
 - DESCRIPTION: Chops a raw chat message into Envelopes and sends them over the socket.
@@ -279,6 +360,9 @@ void* receive_thread_func(void* arg)
 {
     ClientState* state = (ClientState*)arg;
     Envelope incoming;
+    Envelope chunk_buf[MAX_ENVELOPE_CHUNKS];
+    int collected_chunks = 0;
+    int expected_msg_id = -1;
     char full_msg[MAX_MSG_INPUT];
     char time_buf[TIMESTAMP_LENGTH];
     time_t now;
@@ -290,19 +374,46 @@ void* receive_thread_func(void* arg)
         return NULL;
     }
 
+    memset(chunk_buf, 0, sizeof(chunk_buf));
+
     while (state->isConnected && state->socketID >= 0)
     {
-        ssize_t bytes_read = recv(state->socketID, &incoming, sizeof(Envelope), 0);
-        if (bytes_read <= 0)
+        if (!recv_packet(state->socketID, &incoming, sizeof(Envelope)))
         {
             state->isConnected = false;
             break;
         }
 
-        if (reassembleEnvelopeChunks(&incoming, 1, full_msg, sizeof(full_msg)) > 0)
+        // wait for all chunks of a multi-part message before reassembling and displaying
+        if (incoming.chunkCount <= 1)
         {
-            strncpy(incoming.rawMessage, full_msg, MAX_MSG_INPUT - 1);
-            incoming.rawMessage[MAX_MSG_INPUT - 1] = '\0';
+            collected_chunks = 0;
+            expected_msg_id = -1;
+        }
+        else
+        {
+            if (incoming.messageId != expected_msg_id || collected_chunks >= MAX_ENVELOPE_CHUNKS)
+            {
+                collected_chunks = 0;
+                expected_msg_id = incoming.messageId;
+            }
+
+            chunk_buf[collected_chunks] = incoming;
+            collected_chunks++;
+
+            if (collected_chunks < incoming.chunkCount)
+            {
+                continue;
+            }
+
+            if (reassembleEnvelopeChunks(chunk_buf, collected_chunks, full_msg, sizeof(full_msg)) > 0)
+            {
+                strncpy(incoming.rawMessage, full_msg, MAX_MSG_INPUT - 1);
+                incoming.rawMessage[MAX_MSG_INPUT - 1] = '\0';
+            }
+
+            collected_chunks = 0;
+            expected_msg_id = -1;
         }
 
         now = time(NULL);
@@ -317,8 +428,8 @@ void* receive_thread_func(void* arg)
             time_buf[sizeof(time_buf) - 1] = '\0';
         }
 
-        pretty = buildPrettyMessage(&incoming, time_buf, "127.0.0.1", state->userID);
-        displayMessage(&pretty);
+        pretty = buildPrettyMessage(&incoming, time_buf, state->clientIP, state->userID);
+        render_pretty_message(state, &pretty);
     }
 
     return NULL;
@@ -384,9 +495,12 @@ int main(int argc, char* argv[])
         return 1;
     }
 
+    strncpy(client.clientIP, client_ip, IP_ADDRESS_LENGTH - 1);
+    client.clientIP[IP_ADDRESS_LENGTH - 1] = '\0';
+
     //initialize the UI
 
-    WINDOW *chat_window, *msgbox_window;
+    WINDOW* chat_window, * msgbox_window;
 
     //set up for the ncurrses windows
     initscr();
@@ -414,6 +528,11 @@ int main(int argc, char* argv[])
     chat_window = create_newwin(chat_height, chat_width, chat_starty, chat_startx);
     scrollok(chat_window, TRUE);
 
+    client.msgWin = msgbox_window;
+    client.chatWin = chat_window;
+    client.nextOutputRow = 0;
+    pthread_mutex_init(&client.uiLock, NULL);
+
     //UI initialization complete
 
     //allow the user to enter messages until the client types ">>bye<<"
@@ -422,7 +541,7 @@ int main(int argc, char* argv[])
     // }
 
     //temporary loop to test until there is a proper way to check for the >>bye<< input
-    for(int i=0; i<5; i++)
+    for (int i = 0; i < 5; i++)
     {
         input_window(chat_window, char_buf);
         //if the buffer isn't empty, try sending the buffer. If the sending is a failure:
@@ -446,11 +565,12 @@ int main(int argc, char* argv[])
     }
     /* tell the user that the 5 messages are done ... */
     shouldBlank = 1;
-    sprintf(char_buf,"Messaging is complete ... destroying window in 5 seconds");
+    sprintf(char_buf, "Messaging is complete ... destroying window in 5 seconds");
     display_win(msgbox_window, char_buf, 0, shouldBlank);
 
     sleep(5);                   /* to get a delay */
 
+    pthread_mutex_destroy(&client.uiLock);
     destroy_win(chat_window);
     destroy_win(msgbox_window);
     endwin();
