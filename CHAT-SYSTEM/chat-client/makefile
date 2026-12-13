@@ -11,7 +11,7 @@ TARGETPROGRAM = bin/chat-client
 
 #gotta remember to add adtl src, header and obj files here as needed
 SOURCES = $(SRC)/chatClient.c ../Common/src/userInterface.c ../Common/src/envelopeUnpacking.c
-HEADERS = $(INC)/chatClient.h ../Common/inc/common.h ../Common/inc/userInterface.h
+HEADERS = $(INC)/chatClient.h ../Common/inc/common.h
 OBJECTS = $(OBJ)/chatClient.o $(OBJ)/userInterface.o $(OBJ)/envelopeUnpacking.o
 
 all: $(TARGETPROGRAM)

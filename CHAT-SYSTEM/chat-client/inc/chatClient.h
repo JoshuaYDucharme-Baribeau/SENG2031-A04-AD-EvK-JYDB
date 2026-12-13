@@ -13,8 +13,7 @@
 #include <pthread.h>
 #include <stdbool.h>
 
-#include "common.h"
-#include "userInterface.h"
+#include "../../Common/inc/common.h"
 
 typedef struct ClientState {
     char userID[MAX_USER_NAME];

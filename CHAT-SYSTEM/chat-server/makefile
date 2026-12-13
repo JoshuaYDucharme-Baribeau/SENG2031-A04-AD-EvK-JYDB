@@ -1,6 +1,7 @@
 #makefile for chat-server
 CCompiler = gcc
 CFLAGS = -Wall -Wextra -I../Common/inc -Iinc
+LDLIBS = -pthread
 
 SRC = src
 INC = inc
