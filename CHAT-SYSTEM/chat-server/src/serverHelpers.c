@@ -106,52 +106,73 @@ int startupServer(ServerState* server, int port) {
 * Parameters :
 *   ServerState* server - Pointer to master server state.
 * Returns    : 
-*   void - End if server dead.
+*   void - End if server dead or threading failed.
 */
 void runningServer(ServerState* server) {
-    fd_set readFDs;
-    int maxFD;
+    pthread_t broadcastTID;
 
     if (server == NULL) return;
 
+    if (pthread_create(&broadcastTID, NULL, broadcastThread, server) != 0) {
+        perror("pthread_create (broadcastThread)");
+        server->isRunning = false;
+        return;
+    }
+
     while (server->isRunning) {
-        FD_ZERO(&readFDs);
-        maxFD = -1;
+        struct sockaddr_in clientAddr;
+        socklen_t addrlen = sizeof(clientAddr);
+        char clientIP[IP_ADDRESS_LENGTH];
 
-        if (server->serverSocketFD >= 0) {
-            FD_SET(server->serverSocketFD, &readFDs);
-            maxFD = server->serverSocketFD;
+        for (int i = 0; i < IP_ADDRESS_LENGTH; i++) clientIP[i] = '\0';
+
+        int clientFD = accept(server->serverSocketFD, (struct sockaddr*)&clientAddr, &addrlen);
+        if (clientFD < 0) {
+            if (!server->isRunning || errno == EBADF || errno == EINVAL) break;
+            if (errno == EINTR) continue;
+            else continue;
         }
 
-        for (int i = 0; i < MAX_CLIENTS; i++) {
-            if (server->clients[i].isActive && server->clients[i].socketFD >= 0) {
-                FD_SET(server->clients[i].socketFD, &readFDs);
-                if (server->clients[i].socketFD > maxFD) {
-                    maxFD = server->clients[i].socketFD;
-                }
-            }
+        if (inet_ntop(AF_INET, &clientAddr.sin_addr, clientIP, IP_ADDRESS_LENGTH) == NULL) {
+            strncpy(clientIP, "0.0.0.0", IP_ADDRESS_LENGTH - 1);
+            clientIP[IP_ADDRESS_LENGTH - 1] = '\0';
         }
 
-        if (maxFD < 0) break;
-
-        if (select(maxFD + 1, &readFDs, NULL, NULL, NULL) < 0) {
-            if (!server->isRunning) break;
+        int slotIndex = addNewClient(server, clientFD, clientIP);
+        if (slotIndex < 0) {
+            close(clientFD);
             continue;
         }
-        
-        if (server->serverSocketFD >= 0 && FD_ISSET(server->serverSocketFD, &readFDs)) {
-            handleNewClient(server);
+
+        ClientThreadArgs* args = (ClientThreadArgs*)malloc(sizeof(ClientThreadArgs));
+        if (args == NULL) {
+            killClient(server, slotIndex);
+            continue;
         }
 
-        for (int i = 0; i < MAX_CLIENTS; i++) {
-            if (server->clients[i].isActive &&
-                server->clients[i].socketFD >= 0 &&
-                FD_ISSET(server->serverSocketFD, &readFDs)) {
-                handleClientInput(server, i);
-            }
+        args->server = server;
+        args->slotIndex = slotIndex;
+
+        pthread_t clientTID;
+        if (pthread_create(&clientTID, NULL, clientThread, args) != 0) {
+            free(args);
+            killClient(server, slotIndex);
+            continue;
         }
-        broadcastMessages(server);
+
+        pthread_mutex_lock(&server->clientsLock);
+        server->clients[slotIndex].threadID = clientTID;
+        pthread_mutex_unlock(&server->clientsLock);
+
+        pthread_detach(clientTID);
     }
+
+    // Wake broadcastThread so it can exit cleanly
+    pthread_mutex_lock(&server->broadcastQueue.queueLock);
+    pthread_cond_broadcast(&server->broadcastQueue.hasMessages);
+    pthread_mutex_unlock(&server->broadcastQueue.queueLock);
+
+    pthread_join(broadcastTID, NULL);
 }
 
 /*
@@ -166,6 +187,7 @@ void runningServer(ServerState* server) {
 void killServer(ServerState* server) {
     if (server == NULL) return;
 
+    pthread_mutex_lock(&server->clientsLock);
     for (int i =0; i < MAX_CLIENTS; i++) {
         if (server->clients[i].isActive && server->clients[i].socketFD >= 0) {
             close(server->clients[i].socketFD);
@@ -178,8 +200,9 @@ void killServer(ServerState* server) {
         close(server->serverSocketFD);
         server->serverSocketFD = -1;
     }
-
+    pthread_mutex_unlock(&server->clientsLock);
     killQueue(&server->broadcastQueue);
+    pthread_mutex_destroy(&server->clientsLock);
 }
 
 /*
@@ -194,8 +217,11 @@ void killServer(ServerState* server) {
 *   int - Client slot index, or -1 if full.
 */
 int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
+    int assignedSlot = -1;
     if (server == NULL || ipAddress == NULL) return -1;
 
+
+    pthread_mutex_lock(&server->clientsLock);
     for (int i = 0; i < MAX_CLIENTS; i++) {
         if (!server->clients[i].isActive) {
             server->clients[i].socketFD = clientFD;
@@ -206,10 +232,12 @@ int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
 
             server->activeClientCount++;
             server->hadFirstClient = true;
+            assignedSlot = i;
             return i;
         }
     }
-    return -1;
+    pthread_mutex_unlock(&server->clientsLock);
+    return assignedSlot;
 }
 
 /*
@@ -225,6 +253,7 @@ int addNewClient(ServerState* server, int clientFD, const char* ipAddress) {
 void killClient(ServerState* server, int slotIndex) {
     if (server == NULL || slotIndex < 0 || slotIndex >= MAX_CLIENTS) return;
 
+    pthread_mutex_lock(&server->clientsLock);
     if (server->clients[slotIndex].isActive) {
         if (server->clients[slotIndex].socketFD >= 0) {
             close(server->clients[slotIndex].socketFD);
@@ -244,6 +273,7 @@ void killClient(ServerState* server, int slotIndex) {
             }
         }
     }
+    pthread_mutex_unlock(&server->clientsLock);
 }
 
 /*
@@ -361,18 +391,25 @@ void broadcastMessages(ServerState* server) {
 * Parameters :
 *   void* arg - .
 * Returns    : 
-*   void* - .
+*   NULL.
 */
 void* clientThread(void* arg) {
     ClientThreadArgs* args = (ClientThreadArgs*)arg;
+    if (args == NULL) return NULL;
+
     ServerState* server = args->server;
     int slotIndex = args->slotIndex;
     free(args);
 
-    int clientFD;
+    //int clientFD; 
     char clientIP[IP_ADDRESS_LENGTH];
 
-    pthread_mutex_lock(&server->clients[slotIndex].socketFD);
+    pthread_mutex_lock(&server->clientsLock);
+    //clientFD = server->clients[slotIndex].socketFD;
+    strncpy(clientIP, server->clients[slotIndex].ipAddress, IP_ADDRESS_LENGTH - 1);
+    clientIP[IP_ADDRESS_LENGTH - 1] = '\0';
+    pthread_mutex_unlock(&server->clientsLock);
+    return NULL;
 }
 
 /*
@@ -380,12 +417,25 @@ void* clientThread(void* arg) {
 * Desctiption:
 *   .
 * Parameters :
-*   void* arg - .
+*   void* arg - Pointer to master server state.
 * Returns    : 
-*   void* - .
+*   NULL.
 */
 void* broadcastThread(void* arg) {
+    ServerState* server = (ServerState*)arg;
+    if (server == NULL) return NULL;
 
+    Envelope leaving;
+    while (deleteMessage(&server->broadcastQueue, &leaving, server)) {
+        pthread_mutex_lock(&server->clientsLock);
+        for (int i = 0; i < MAX_CLIENTS; i++) {
+            if (server->clients[i].isActive && server->clients[i].socketFD >= 0) {
+                sendEnvelope(server->clients[i].socketFD, &leaving);
+            }
+        }
+        pthread_mutex_unlock(&server->clientsLock);
+    }
+    return NULL;
 }
 
 /*
@@ -402,8 +452,8 @@ void makeQueue(MessageQueue* queue) {
 
     queue->head = NULL;
     queue->tail = NULL;
-    //pthread_mutex_init(&queue->queueLock, NULL);
-    
+    pthread_mutex_init(&queue->queueLock, NULL);
+    pthread_cond_init(&queue->hasMessages, NULL);
 }
 
 /*
@@ -425,6 +475,7 @@ void queueMessage(MessageQueue* queue, const Envelope* envelope) {
     node->envelope = *envelope;
     node->next = NULL;
 
+    pthread_mutex_lock(&queue->queueLock);
     if (queue->tail == NULL) {
         queue->head = node;
         queue->tail = node;
@@ -432,6 +483,8 @@ void queueMessage(MessageQueue* queue, const Envelope* envelope) {
         queue->tail->next = node;
         queue->tail = node;
     }
+    pthread_cond_signal(&queue->hasMessages);
+    pthread_mutex_unlock(&queue->queueLock);
 }
 
 /*
@@ -448,7 +501,15 @@ void queueMessage(MessageQueue* queue, const Envelope* envelope) {
 int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* server) {
     if (queue == NULL || envelope == NULL || server == NULL) return 0;
 
-    if (queue->head == NULL) return 0;
+    pthread_mutex_lock(&queue->queueLock);
+
+    while (queue->head == NULL && !server->isRunning) {
+        pthread_cond_wait(&queue->hasMessages, &queue->queueLock);
+    }
+    if (queue->head == NULL && !server->isRunning) {
+        pthread_mutex_unlock(&queue->queueLock);
+        return 0;
+    } 
 
     Message* node = queue->head;
     *envelope = node->envelope;
@@ -456,6 +517,7 @@ int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* se
     if (queue->head == NULL) queue->tail = NULL;
 
     free(node);
+    pthread_mutex_unlock(&queue->queueLock);
     return 1;
 }
 
@@ -471,7 +533,9 @@ int deleteMessage(MessageQueue* queue, Envelope* envelope, const ServerState* se
 void killQueue(MessageQueue* queue) {
     if (queue == NULL) return;
 
+    pthread_mutex_lock(&queue->queueLock);
     Message* current = queue->head;
+
     while (current != NULL) {
         Message* next = current->next;
         free(current);
@@ -480,6 +544,10 @@ void killQueue(MessageQueue* queue) {
 
     queue->head = NULL;
     queue->tail = NULL;
+    pthread_mutex_unlock(&queue->queueLock);
+
+    pthread_cond_destroy(&queue->hasMessages);
+    pthread_mutex_destroy(&queue->queueLock);
 }
 
 /*
@@ -502,8 +570,10 @@ int sendEnvelope(int socketFD, const Envelope* envelope) {
     while (totalSent < length) {
         ssize_t sent = send(socketFD, point + totalSent, length - totalSent, 0);
         if (sent <= 0) {
-            return 0;
+            if (errno == EINTR) continue;
+            else return 0;
         }
+        if (sent == 0) return 0;
         totalSent += (size_t)sent;
     }
     return 1;
@@ -527,11 +597,13 @@ int recvEnvelope(int socketFD, Envelope* envelope) {
     if (envelope == NULL || socketFD < 0) return 0;
 
     while (totalRecv < length) {
-        ssize_t recv = send(socketFD, point + totalRecv, length - totalRecv, 0);
-        if (recv <= 0) {
-            return 0;
+        ssize_t recieved = recv(socketFD, point + totalRecv, length - totalRecv, 0);
+        if (recieved <= 0) {
+            if (errno == EINTR) continue;
+            else return 0;
         }
-        totalRecv += (size_t)recv;
+        if (recieved == 0) return 0;
+        totalRecv += (size_t)recieved;
     }
     return 1;
 }
